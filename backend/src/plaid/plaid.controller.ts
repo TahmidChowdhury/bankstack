@@ -1,4 +1,13 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { PlaidService } from './plaid.service';
 
 @Controller()
@@ -7,7 +16,9 @@ export class PlaidController {
 
   @Post('plaid/link-token')
   async createLinkToken(@Body('userId') userId: string) {
-    const linkToken = await this.plaidService.createLinkToken(userId || 'default-user');
+    const linkToken = await this.plaidService.createLinkToken(
+      userId || 'default-user',
+    );
     return { link_token: linkToken };
   }
 
@@ -16,7 +27,10 @@ export class PlaidController {
     @Body('public_token') publicToken: string,
     @Body('institution_name') institutionName: string,
   ) {
-    await this.plaidService.exchangePublicToken(publicToken, institutionName || 'Unknown');
+    await this.plaidService.exchangePublicToken(
+      publicToken,
+      institutionName || 'Unknown',
+    );
     return { success: true };
   }
 
@@ -62,7 +76,7 @@ export class PlaidController {
     @Body()
     body: {
       name?: string;
-      currentBalance?: number;
+      currentBalance?: number | null;
       availableBalance?: number | null;
       creditLimit?: number | null;
       apr?: number | null;

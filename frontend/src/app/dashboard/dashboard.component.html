@@ -1,4 +1,9 @@
 <div class="dashboard">
+  <p class="alert alert-warn">
+    Unknown balances and payment terms are omitted from this legacy calendar. Previous plan: these
+    projections use the original account, income and recurring-bill records. Review the homeowner
+    plan on the Dashboard before relying on them.
+  </p>
   <header class="page-header">
     <div>
       <h1>Dashboard</h1>
@@ -15,9 +20,16 @@
           type="button"
           (click)="syncNow()"
           [disabled]="syncing || loading"
-        >{{ syncing ? 'Syncing…' : 'Sync' }}</button>
+        >
+          {{ syncing ? 'Syncing…' : 'Sync' }}
+        </button>
       </div>
-      <button class="btn btn-primary" type="button" (click)="connectBank()" [disabled]="connectingBank || preparingPlaid">
+      <button
+        class="btn btn-primary"
+        type="button"
+        (click)="connectBank()"
+        [disabled]="connectingBank || preparingPlaid"
+      >
         {{ preparingPlaid ? 'Preparing...' : connectingBank ? 'Connecting...' : 'Connect Bank' }}
       </button>
     </div>
@@ -37,15 +49,16 @@
         <div>
           <p class="section-eyebrow">Debt Progress</p>
           <h3>{{ snapshot.totalDebt | currency }} total debt</h3>
-          <p>
-            Last snapshot: {{ snapshot.createdAt | date: 'MMM d, y, h:mm a' }}
-          </p>
+          <p>Last snapshot: {{ snapshot.createdAt | date: 'MMM d, y, h:mm a' }}</p>
         </div>
 
         <div class="progress-metrics">
           <article>
             <span class="label">Since first snapshot</span>
-            <strong [class.down]="debtChangeDirection === 'down'" [class.up]="debtChangeDirection === 'up'">
+            <strong
+              [class.down]="debtChangeDirection === 'down'"
+              [class.up]="debtChangeDirection === 'up'"
+            >
               <ng-container *ngIf="debtChangeSinceFirstSnapshot !== null; else noProgressData">
                 {{ debtChangeSinceFirstSnapshot | currency }}
               </ng-container>
@@ -110,7 +123,10 @@
         <div class="section-intro">
           <p class="section-eyebrow">Support Tool</p>
           <h3>Paycheck Planner</h3>
-          <p>Keep this below the main plan since it helps with one paycheck decision, not the full debt strategy.</p>
+          <p>
+            Keep this below the main plan since it helps with one paycheck decision, not the full
+            debt strategy.
+          </p>
         </div>
 
         <app-paycheck-planner
@@ -124,7 +140,10 @@
         <div class="section-intro">
           <p class="section-eyebrow">Advanced Tools</p>
           <h3>Optional Strategy Simulators</h3>
-          <p>Use these occasionally for deeper analysis. They are intentionally outside the primary weekly workflow.</p>
+          <p>
+            Use these occasionally for deeper analysis. They are intentionally outside the primary
+            weekly workflow.
+          </p>
         </div>
 
         <div class="advanced-tools-grid">
@@ -157,15 +176,21 @@
             type="button"
             [class.active]="activeStrategy === 'avalanche'"
             (click)="setStrategy('avalanche')"
-          >Avalanche</button>
+          >
+            Avalanche
+          </button>
           <button
             type="button"
             [class.active]="activeStrategy === 'snowball'"
             (click)="setStrategy('snowball')"
-          >Snowball</button>
+          >
+            Snowball
+          </button>
         </div>
         <span class="strategy-hint" *ngIf="activeStrategy === 'avalanche'">Highest APR first</span>
-        <span class="strategy-hint" *ngIf="activeStrategy === 'snowball'">Lowest balance first</span>
+        <span class="strategy-hint" *ngIf="activeStrategy === 'snowball'"
+          >Lowest balance first</span
+        >
       </div>
 
       <div class="calendar-legend">
@@ -197,22 +222,35 @@
             </div>
 
             <div class="cal-sections" *ngIf="cell.sections.length">
-              <div *ngFor="let section of cell.sections" class="cal-section sect-{{ section.sectionKind }}">
+              <div
+                *ngFor="let section of cell.sections"
+                class="cal-section sect-{{ section.sectionKind }}"
+              >
                 <ul class="due-list compact-due-list" *ngIf="section.visibleItems.length">
                   <li
                     *ngFor="let bill of section.visibleItems"
                     [class.paid]="bill.kind === 'paid_summary' || bill.isHandled"
-                    [class.critical]="cell.hasCritical && section.sectionKind === 'obligations' && bill.kind !== 'paid_summary' && !bill.isHandled"
+                    [class.critical]="
+                      cell.hasCritical &&
+                      section.sectionKind === 'obligations' &&
+                      bill.kind !== 'paid_summary' &&
+                      !bill.isHandled
+                    "
                     [attr.title]="bill.name"
                   >
                     <span class="item-name">{{ billDisplayName(bill) }}</span>
                     <div class="item-right">
                       <span class="item-badge handled" *ngIf="bill.isHandled">Paid</span>
-                      <span class="item-amount">{{ bill.kind === 'payday' ? '+' : '-' }}{{ bill.amount | currency: 'USD':'symbol':'1.0-0' }}</span>
+                      <span class="item-amount"
+                        >{{ bill.kind === 'payday' ? '+' : '-'
+                        }}{{ bill.amount | currency: 'USD' : 'symbol' : '1.0-0' }}</span
+                      >
                     </div>
                   </li>
                 </ul>
-                <p *ngIf="section.hiddenCount > 0" class="more-indicator">+{{ section.hiddenCount }} more</p>
+                <p *ngIf="section.hiddenCount > 0" class="more-indicator">
+                  +{{ section.hiddenCount }} more
+                </p>
               </div>
             </div>
           </ng-container>
@@ -223,7 +261,10 @@
         <div class="section-intro">
           <p class="section-eyebrow">Payment Entry</p>
           <h3>Enter What You’re Paying</h3>
-          <p>Use the list below to set the amount you plan to pay for each card and which cash account it should come from.</p>
+          <p>
+            Use the list below to set the amount you plan to pay for each card and which cash
+            account it should come from.
+          </p>
         </div>
 
         <div class="payment-summary" *ngIf="paymentEntryRows.length">
@@ -272,15 +313,23 @@
                 <td>
                   <div class="payment-row-title">
                     <strong>{{ row.accountName }}</strong>
-                    <span class="handled-status" *ngIf="isPaymentRowHandled(row)">Handled this month</span>
+                    <span class="handled-status" *ngIf="isPaymentRowHandled(row)"
+                      >Handled this month</span
+                    >
                     <span *ngIf="row.plannedAmount > 0">
                       Planned {{ row.plannedAmount | currency }}
-                      <ng-container *ngIf="fundingAccountLabel(row)">from {{ fundingAccountLabel(row) }}</ng-container>
+                      <ng-container *ngIf="fundingAccountLabel(row)"
+                        >from {{ fundingAccountLabel(row) }}</ng-container
+                      >
                     </span>
-                    <span *ngIf="row.plannedAmount <= 0 && !isPaymentRowHandled(row)">No saved payment yet</span>
+                    <span *ngIf="row.plannedAmount <= 0 && !isPaymentRowHandled(row)"
+                      >No saved payment yet</span
+                    >
                     <span *ngIf="row.paidAmount > 0">
                       Paid {{ row.paidAmount | currency }}
-                      <ng-container *ngIf="fundingAccountLabel(row)">from {{ fundingAccountLabel(row) }}</ng-container>
+                      <ng-container *ngIf="fundingAccountLabel(row)"
+                        >from {{ fundingAccountLabel(row) }}</ng-container
+                      >
                     </span>
                   </div>
                 </td>
@@ -295,7 +344,9 @@
                     (change)="onFundingAccountChange(row, $event)"
                   >
                     <option value="">No source</option>
-                    <option *ngFor="let account of depositoryAccounts" [value]="account.id">{{ account.name }}</option>
+                    <option *ngFor="let account of depositoryAccounts" [value]="account.id">
+                      {{ account.name }}
+                    </option>
                   </select>
                 </td>
                 <td>
@@ -310,21 +361,46 @@
                 </td>
                 <td>
                   <div class="payment-actions">
-                    <button class="btn btn-primary" type="button" (click)="savePaymentRow(row)" [disabled]="isPaymentRowSaving(row)">
+                    <button
+                      class="btn btn-primary"
+                      type="button"
+                      (click)="savePaymentRow(row)"
+                      [disabled]="isPaymentRowSaving(row)"
+                    >
                       {{ isPaymentRowSaving(row) ? 'Saving...' : 'Save' }}
                     </button>
-                    <button class="btn btn-paid" type="button" (click)="markPaymentRowPaid(row)" [disabled]="isPaymentRowSaving(row)">
+                    <button
+                      class="btn btn-paid"
+                      type="button"
+                      (click)="markPaymentRowPaid(row)"
+                      [disabled]="isPaymentRowSaving(row)"
+                    >
                       {{ isPaymentRowHandled(row) ? 'Update Paid' : 'Mark Paid' }}
                     </button>
-                    <button class="btn btn-tertiary" type="button" (click)="clearPaymentRow(row)" [disabled]="isPaymentRowSaving(row)">
+                    <button
+                      class="btn btn-tertiary"
+                      type="button"
+                      (click)="clearPaymentRow(row)"
+                      [disabled]="isPaymentRowSaving(row)"
+                    >
                       Reset
                     </button>
-                    <button class="btn btn-tertiary" type="button" *ngIf="isPaymentRowHandled(row)" (click)="undoPaidRow(row)" [disabled]="isPaymentRowSaving(row)">
+                    <button
+                      class="btn btn-tertiary"
+                      type="button"
+                      *ngIf="isPaymentRowHandled(row)"
+                      (click)="undoPaidRow(row)"
+                      [disabled]="isPaymentRowSaving(row)"
+                    >
                       Undo
                     </button>
                   </div>
-                  <p class="payment-feedback error" *ngIf="paymentErrors[row.key]">{{ paymentErrors[row.key] }}</p>
-                  <p class="payment-feedback success" *ngIf="paymentMessages[row.key]">{{ paymentMessages[row.key] }}</p>
+                  <p class="payment-feedback error" *ngIf="paymentErrors[row.key]">
+                    {{ paymentErrors[row.key] }}
+                  </p>
+                  <p class="payment-feedback success" *ngIf="paymentMessages[row.key]">
+                    {{ paymentMessages[row.key] }}
+                  </p>
                 </td>
               </tr>
             </tbody>
@@ -332,7 +408,9 @@
         </div>
 
         <ng-template #noPaymentRows>
-          <p class="calendar-detail-empty">No credit-card due dates are available for this month yet.</p>
+          <p class="calendar-detail-empty">
+            No credit-card due dates are available for this month yet.
+          </p>
         </ng-template>
       </section>
 
@@ -340,7 +418,10 @@
         <div class="section-intro">
           <p class="section-eyebrow">Support View</p>
           <h3>Cash Flow Forecast</h3>
-          <p>Use this as a backup check after you review the due dates and required payments on the calendar.</p>
+          <p>
+            Use this as a backup check after you review the due dates and required payments on the
+            calendar.
+          </p>
         </div>
 
         <app-cashflow-forecast [forecast]="cashflowForecast" />

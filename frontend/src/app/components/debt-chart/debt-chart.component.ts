@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, Input, OnChanges } from '@angular/core';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartData, ChartOptions } from 'chart.js';
+import { chartThemePlugin } from '../chart-theme.plugin';
 import { Account } from '../../services/api.service';
 
 @Component({
@@ -12,6 +13,8 @@ import { Account } from '../../services/api.service';
   styleUrl: './debt-chart.component.scss',
 })
 export class DebtChartComponent implements OnChanges {
+  readonly chartPlugins = [chartThemePlugin];
+
   @Input({ required: true }) creditAccounts: Account[] = [];
 
   doughnutData: ChartData<'doughnut'> = {
@@ -30,7 +33,10 @@ export class DebtChartComponent implements OnChanges {
   };
 
   ngOnChanges(): void {
-    const accounts = this.creditAccounts.filter((account) => account.currentBalance > 0);
+    const accounts = this.creditAccounts.filter(
+      (account): account is Account & { currentBalance: number } =>
+        account.currentBalance !== null && account.currentBalance > 0,
+    );
 
     this.doughnutData = {
       labels: accounts.map((account) => account.name),

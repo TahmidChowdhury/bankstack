@@ -1,17 +1,43 @@
 <div class="accounts-page">
   <div class="page-header">
     <h1>Accounts</h1>
-    <p class="subtitle">Your connected financial accounts</p>
+    <p class="subtitle">See what you owe, check the terms, and fill in the gaps.</p>
   </div>
 
-  <div *ngIf="error" class="alert alert-error">{{ error }}</div>
-  <div *ngIf="loading" class="loading">Loading accounts...</div>
+  <div class="account-toolbar" *ngIf="!loading && !error && accounts.length">
+    <label for="account-search">Find an account</label>
+    <input
+      id="account-search"
+      type="search"
+      [(ngModel)]="search"
+      placeholder="Search by name or bank"
+    />
+    <span>{{ accounts.length }} saved accounts</span>
+  </div>
+  <p class="account-context">
+    Accounts shows original account records. Unlinked household snapshots are managed in Dashboard →
+    Plan details.
+  </p>
+  <div *ngIf="error" class="alert alert-error" role="alert">
+    {{ error }} <button type="button" (click)="loadAccounts()">Retry</button>
+  </div>
+  <div class="loading-slot">
+    <app-loading-skeleton
+      animate.leave="skeleton-leave"
+      *ngIf="loading"
+      label="Loading accounts…"
+      layout="accounts"
+    ></app-loading-skeleton>
+  </div>
 
-  <div *ngIf="!loading">
+  <div class="loaded-content" *ngIf="!loading && !error" animate.enter="content-enter">
+    <p class="empty-state" *ngIf="accounts.length && !filteredAccounts.length">
+      No accounts match “{{ search }}”. Try another name or bank.
+    </p>
     <div *ngIf="accounts.length === 0" class="empty-state">
       <div class="empty-icon">🏦</div>
       <h2>No Accounts Connected</h2>
-      <p>Connect your bank accounts and credit cards via Plaid to get started.</p>
+      <p>Your saved accounts will appear here. Bank connections are optional.</p>
     </div>
 
     <div *ngIf="depositoryAccounts.length > 0" class="account-group">
@@ -22,22 +48,48 @@
             <div class="account-type-badge depository">{{ getAccountTypeLabel(account.type) }}</div>
             <div class="account-header-actions">
               <span class="institution">{{ account.institution }}</span>
-              <button class="edit-btn" type="button" (click)="openEdit(account)" *ngIf="editingId !== account.id">Edit</button>
+              <button
+                class="edit-btn"
+                type="button"
+                (click)="openEdit(account)"
+                *ngIf="editingId !== account.id"
+              >
+                Edit
+              </button>
             </div>
           </div>
           <h3>{{ account.name }}</h3>
+          <a
+            *ngIf="account.type === 'credit' || account.type === 'loan'"
+            routerLink="/dashboard"
+            [queryParams]="{ paymentAccount: account.id }"
+            >Review payment observations</a
+          >
+          <ng-container
+            [ngTemplateOutlet]="freshness"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
 
           <ng-container *ngIf="editingId !== account.id">
             <div class="balances">
               <div class="balance-row">
                 <span class="label">Current Balance</span>
-                <span class="value">{{ account.currentBalance | currency }}</span>
+                <span class="value">{{
+                  account.currentBalance === null ? 'Unknown' : (account.currentBalance | currency)
+                }}</span>
               </div>
-              <div *ngIf="account.availableBalance !== null" class="balance-row">
+              <div class="balance-row">
                 <span class="label">Available Balance</span>
-                <span class="value">{{ account.availableBalance | currency }}</span>
+                <span class="value">{{
+                  account.availableBalance === null
+                    ? 'Unknown'
+                    : (account.availableBalance | currency)
+                }}</span>
               </div>
-              <div *ngIf="getBalanceInsight(account) as insight" class="balance-row balance-insight">
+              <div
+                *ngIf="getBalanceInsight(account) as insight"
+                class="balance-row balance-insight"
+              >
                 <span class="label">{{ insight.label }}</span>
                 <span class="value">{{ insight.amount | currency }}</span>
               </div>
@@ -45,119 +97,123 @@
             <div class="subtype" *ngIf="account.subtype">{{ account.subtype }}</div>
           </ng-container>
 
-          <ng-container *ngIf="editingId === account.id">
-            <div class="edit-form">
-              <label class="edit-field">
-                <span>Account Name</span>
-                <input type="text" [(ngModel)]="editForm.name" />
-              </label>
-              <label class="edit-field">
-                <span>Current Balance ($)</span>
-                <input type="number" step="0.01" [(ngModel)]="editForm.currentBalance" />
-              </label>
-              <label class="edit-field">
-                <span>Available Balance ($)</span>
-                <input type="number" step="0.01" [(ngModel)]="editForm.availableBalance" />
-              </label>
-              <p class="save-error" *ngIf="saveError">{{ saveError }}</p>
-              <div class="edit-actions">
-                <button class="btn-save" type="button" (click)="saveEdit(account)" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
-                <button class="btn-cancel" type="button" (click)="cancelEdit()">Cancel</button>
-              </div>
-            </div>
-          </ng-container>
+          <ng-container
+            *ngIf="editingId !== account.id"
+            [ngTemplateOutlet]="accountDetails"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
+
+          <ng-container
+            *ngIf="editingId === account.id"
+            [ngTemplateOutlet]="accountEditor"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
         </div>
       </div>
     </div>
 
     <div *ngIf="creditAccounts.length > 0" class="account-group">
       <h2>Credit Cards</h2>
+      <p class="section-note">
+        Utilization uses saved balances and credit limits. Credit-bureau reporting and payment
+        completion are checked separately.
+      </p>
       <div class="account-grid">
         <div *ngFor="let account of creditAccounts" class="account-card credit">
           <div class="account-header">
             <div class="account-type-badge credit">Credit Card</div>
             <div class="account-header-actions">
               <span class="institution">{{ account.institution }}</span>
-              <button class="edit-btn" type="button" (click)="openEdit(account)" *ngIf="editingId !== account.id">Edit</button>
+              <button
+                class="edit-btn"
+                type="button"
+                (click)="openEdit(account)"
+                *ngIf="editingId !== account.id"
+              >
+                Edit
+              </button>
             </div>
           </div>
           <h3>{{ account.name }}</h3>
+          <ng-container
+            [ngTemplateOutlet]="freshness"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
 
           <ng-container *ngIf="editingId !== account.id">
             <div class="balances">
               <div class="balance-row">
-                <span class="label">Current Balance</span>
-                <span class="value negative">{{ account.currentBalance | currency }}</span>
+                <span class="label">Balance owed</span>
+                <span class="value negative">{{
+                  account.currentBalance === null ? 'Unknown' : (account.currentBalance | currency)
+                }}</span>
               </div>
-              <div *ngIf="account.availableBalance !== null" class="balance-row">
-                <span class="label">Available Credit</span>
-                <span class="value">{{ account.availableBalance | currency }}</span>
+              <div
+                class="credit-usage"
+                *ngIf="getCreditSummary(account) as creditSummary; else unknownUsage"
+              >
+                <div class="balance-row">
+                  <span class="label">Recorded utilization</span>
+                  <strong>{{ creditSummary.utilization | number: '1.0-1' }}%</strong>
+                </div>
+                <div class="utilization-meter" aria-hidden="true">
+                  <span [style.width.%]="creditSummary.utilization"></span>
+                </div>
+                <span class="limit-note"
+                  >{{ creditSummary.limit | currency }} saved credit limit</span
+                >
               </div>
-              <ng-container *ngIf="getCreditSummary(account) as creditSummary">
-                <div class="balance-row balance-insight">
-                  <span class="label">Credit Limit</span>
-                  <span class="value">{{ creditSummary.limit | currency }}</span>
+              <ng-template #unknownUsage>
+                <p class="unknown-usage">
+                  Utilization unavailable ·
+                  {{
+                    account.creditLimit === null
+                      ? 'credit limit unknown'
+                      : 'balance or usable limit missing'
+                  }}
+                </p>
+              </ng-template>
+              <ng-container
+                [ngTemplateOutlet]="debtEssentials"
+                [ngTemplateOutletContext]="{ $implicit: account }"
+              ></ng-container>
+              <a
+                class="payment-link"
+                routerLink="/dashboard"
+                [queryParams]="{ paymentAccount: account.id }"
+                >Check payment status <span aria-hidden="true">→</span></a
+              >
+              <details class="account-details">
+                <summary>More credit details</summary>
+                <div class="balance-row">
+                  <span class="label">Available Credit</span>
+                  <span class="value">{{
+                    account.availableBalance === null
+                      ? 'Unknown'
+                      : (account.availableBalance | currency)
+                  }}</span>
                 </div>
                 <div class="balance-row">
-                  <span class="label">Utilization</span>
-                  <span class="value utilization" [ngClass]="getUtilizationClass(creditSummary.utilization)">
-                    {{ creditSummary.utilization | number:'1.0-1' }}%
-                  </span>
+                  <span class="label">Saved credit limit</span>
+                  <span class="value">{{
+                    account.creditLimit === null ? 'Unknown' : (account.creditLimit | currency)
+                  }}</span>
                 </div>
-              </ng-container>
-              <div *ngIf="account.apr" class="balance-row">
-                <span class="label">APR</span>
-                <span class="value apr">{{ account.apr }}%</span>
-              </div>
-              <div *ngIf="account.minimumPayment" class="balance-row">
-                <span class="label">Minimum Payment</span>
-                <span class="value">{{ account.minimumPayment | currency }}</span>
-              </div>
-              <div *ngIf="account.dueDayOfMonth" class="balance-row">
-                <span class="label">Due Day</span>
-                <span class="value">{{ account.dueDayOfMonth }}th of month</span>
-              </div>
+              </details>
             </div>
           </ng-container>
 
-          <ng-container *ngIf="editingId === account.id">
-            <div class="edit-form">
-              <label class="edit-field">
-                <span>Account Name</span>
-                <input type="text" [(ngModel)]="editForm.name" />
-              </label>
-              <label class="edit-field">
-                <span>Current Balance ($)</span>
-                <input type="number" step="0.01" [(ngModel)]="editForm.currentBalance" />
-              </label>
-              <label class="edit-field">
-                <span>Credit Limit ($)</span>
-                <input type="number" step="0.01" min="0" [(ngModel)]="editForm.creditLimit" />
-              </label>
-              <div class="edit-field read-only-field">
-                <span>Available Credit ($)</span>
-                <div class="read-only-value">{{ getDerivedAvailableCredit() | currency }}</div>
-                <small>Auto-calculated from Credit Limit - Current Balance</small>
-              </div>
-              <label class="edit-field">
-                <span>APR (%)</span>
-                <input type="number" step="0.01" min="0" max="100" [(ngModel)]="editForm.apr" />
-              </label>
-              <label class="edit-field">
-                <span>Minimum Payment ($)</span>
-                <input type="number" step="0.01" min="0" [(ngModel)]="editForm.minimumPayment" />
-              </label>
-              <label class="edit-field">
-                <span>Due Day of Month (1–31)</span>
-                <input type="number" min="1" max="31" step="1" [(ngModel)]="editForm.dueDayOfMonth" />
-              </label>
-              <p class="save-error" *ngIf="saveError">{{ saveError }}</p>
-              <div class="edit-actions">
-                <button class="btn-save" type="button" (click)="saveEdit(account)" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
-                <button class="btn-cancel" type="button" (click)="cancelEdit()">Cancel</button>
-              </div>
-            </div>
-          </ng-container>
+          <ng-container
+            *ngIf="editingId !== account.id"
+            [ngTemplateOutlet]="accountDetails"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
+
+          <ng-container
+            *ngIf="editingId === account.id"
+            [ngTemplateOutlet]="accountEditor"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
         </div>
       </div>
     </div>
@@ -170,40 +226,327 @@
             <div class="account-type-badge investment">Investment</div>
             <div class="account-header-actions">
               <span class="institution">{{ account.institution }}</span>
-              <button class="edit-btn" type="button" (click)="openEdit(account)" *ngIf="editingId !== account.id">Edit</button>
+              <button
+                class="edit-btn"
+                type="button"
+                (click)="openEdit(account)"
+                *ngIf="editingId !== account.id"
+              >
+                Edit
+              </button>
             </div>
           </div>
           <h3>{{ account.name }}</h3>
+          <a
+            *ngIf="account.type === 'credit' || account.type === 'loan'"
+            routerLink="/dashboard"
+            [queryParams]="{ paymentAccount: account.id }"
+            >Review payment observations</a
+          >
+          <ng-container
+            [ngTemplateOutlet]="freshness"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
 
           <ng-container *ngIf="editingId !== account.id">
             <div class="balances">
               <div class="balance-row">
                 <span class="label">Current Balance</span>
-                <span class="value">{{ account.currentBalance | currency }}</span>
+                <span class="value">{{
+                  account.currentBalance === null ? 'Unknown' : (account.currentBalance | currency)
+                }}</span>
               </div>
             </div>
           </ng-container>
 
-          <ng-container *ngIf="editingId === account.id">
-            <div class="edit-form">
-              <label class="edit-field">
-                <span>Account Name</span>
-                <input type="text" [(ngModel)]="editForm.name" />
-              </label>
-              <label class="edit-field">
-                <span>Current Balance ($)</span>
-                <input type="number" step="0.01" [(ngModel)]="editForm.currentBalance" />
-              </label>
-              <p class="save-error" *ngIf="saveError">{{ saveError }}</p>
-              <div class="edit-actions">
-                <button class="btn-save" type="button" (click)="saveEdit(account)" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
-                <button class="btn-cancel" type="button" (click)="cancelEdit()">Cancel</button>
-              </div>
-            </div>
-          </ng-container>
+          <ng-container
+            *ngIf="editingId !== account.id"
+            [ngTemplateOutlet]="accountDetails"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
+
+          <ng-container
+            *ngIf="editingId === account.id"
+            [ngTemplateOutlet]="accountEditor"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
         </div>
       </div>
     </div>
   </div>
+  @if (!loading && !error && loanAccounts.length) {
+    <section class="accounts-section loaded-content" animate.enter="content-enter">
+      <h2>Loans</h2>
+      @for (account of loanAccounts; track account.id) {
+        <article class="account-card">
+          <button class="edit-btn" *ngIf="editingId !== account.id" (click)="openEdit(account)">
+            Edit
+          </button>
+          <h3>{{ account.name }}</h3>
+          <a
+            *ngIf="account.type === 'credit' || account.type === 'loan'"
+            routerLink="/dashboard"
+            [queryParams]="{ paymentAccount: account.id }"
+            >Review payment observations</a
+          >
+          <ng-container
+            [ngTemplateOutlet]="freshness"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
+          <p>{{ account.institution }}</p>
+          <ng-container *ngIf="editingId !== account.id">
+            <p>
+              Principal:
+              {{
+                account.currentBalance === null ? 'Unknown' : (account.currentBalance | currency)
+              }}
+            </p>
+            <ng-container
+              [ngTemplateOutlet]="debtEssentials"
+              [ngTemplateOutletContext]="{ $implicit: account }"
+            ></ng-container>
+          </ng-container>
+          <ng-container
+            *ngIf="editingId !== account.id"
+            [ngTemplateOutlet]="accountDetails"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
+
+          <ng-container
+            *ngIf="editingId === account.id"
+            [ngTemplateOutlet]="accountEditor"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          ></ng-container>
+        </article>
+      }
+    </section>
+  }
 </div>
 
+<ng-template #debtEssentials let-account>
+  <dl class="debt-essentials" aria-label="Saved repayment terms">
+    <div>
+      <dt>Saved APR</dt>
+      <dd [class.unknown]="account.apr === null">
+        {{ account.apr === null ? 'Unknown' : (account.apr | number: '1.0-3') + '%' }}
+      </dd>
+    </div>
+    <div>
+      <dt>Minimum</dt>
+      <dd [class.unknown]="account.minimumPayment === null">
+        {{ account.minimumPayment === null ? 'Unknown' : (account.minimumPayment | currency) }}
+      </dd>
+    </div>
+    <div>
+      <dt>{{ account.dueDate ? 'Due date' : 'Due day' }}</dt>
+      <dd [class.unknown]="!account.dueDate && account.dueDayOfMonth === null">
+        {{
+          account.dueDate
+            ? (account.dueDate | date: 'MMM d, y' : 'UTC')
+            : account.dueDayOfMonth === null
+              ? 'Unknown'
+              : 'Day ' + account.dueDayOfMonth
+        }}
+      </dd>
+    </div>
+  </dl>
+  <ng-container *ngIf="missingDebtDetails(account) as missing">
+    <div class="missing-details" *ngIf="missing.length">
+      <div>
+        <strong
+          >{{ missing.length }} {{ missing.length === 1 ? 'detail' : 'details' }} to review</strong
+        >
+        <span>
+          <ng-container *ngFor="let detail of missing; last as last"
+            >{{ detail.label }}{{ last ? '' : ' · ' }}</ng-container
+          >
+        </span>
+      </div>
+      <button type="button" class="edit-btn" (click)="reviewDebtDetails(account)">
+        Complete details
+      </button>
+    </div>
+  </ng-container>
+</ng-template>
+
+<ng-template #freshness let-account>
+  <div class="freshness">
+    <span>{{
+      balanceSourceDate(account)
+        ? 'Balance as of ' + (balanceSourceDate(account) | date: 'longDate' : 'UTC')
+        : 'Balance date unknown'
+    }}</span>
+    <span *ngIf="account.lastSyncedAt"
+      >Last synced {{ account.lastSyncedAt | date: 'longDate' }}</span
+    >
+    <span *ngIf="manualDate(account)"
+      >Manually updated {{ manualDate(account) | date: 'longDate' }}</span
+    >
+    <small *ngIf="account.lastSyncedAt"
+      >Sync time shows retrieval, not the balance’s source date.</small
+    >
+  </div>
+</ng-template>
+<ng-template #accountEditor let-account>
+  <div class="edit-form">
+    <label class="edit-field" [class.field-highlight]="highlightedField === 'currentBalance'"
+      ><span>Balance ($)</span
+      ><input
+        data-field="currentBalance"
+        type="number"
+        step="0.01"
+        [(ngModel)]="editForm.currentBalance"
+    /></label>
+    <label
+      *ngIf="account.type === 'depository'"
+      class="edit-field"
+      [class.field-highlight]="highlightedField === 'availableBalance'"
+      ><span>Available balance now ($)</span
+      ><input
+        data-field="availableBalance"
+        type="number"
+        step="0.01"
+        [(ngModel)]="editForm.availableBalance"
+      /><small
+        >Enter available funds shown by your bank now, including holds. A changed value is recorded
+        as a user-reported observation at save time. Ledger balance is not substituted.</small
+      ></label
+    >
+    <label *ngIf="account.type === 'depository'" class="edit-field"
+      ><input type="checkbox" [(ngModel)]="confirmAvailableBalance" />Record this available balance
+      as checked now, even if unchanged<small
+        >Remains user-reported evidence; this does not synchronize your bank.</small
+      ></label
+    >
+    <ng-container *ngIf="account.type === 'credit' || account.type === 'loan'">
+      <label
+        *ngIf="account.type === 'credit'"
+        class="edit-field"
+        [class.field-highlight]="highlightedField === 'creditLimit'"
+      >
+        <span>Credit limit ($)</span>
+        <input
+          data-field="creditLimit"
+          type="number"
+          min="0"
+          step="0.01"
+          [(ngModel)]="editForm.creditLimit"
+        />
+      </label>
+      <label class="edit-field" [class.field-highlight]="highlightedField === 'apr'"
+        ><span>APR (%)</span
+        ><input
+          data-field="apr"
+          type="number"
+          min="0"
+          max="100"
+          step="0.001"
+          [(ngModel)]="editForm.apr"
+      /></label>
+      <label class="edit-field" [class.field-highlight]="highlightedField === 'minimumPayment'"
+        ><span>Minimum payment ($)</span
+        ><input
+          data-field="minimumPayment"
+          type="number"
+          min="0"
+          step="0.01"
+          [(ngModel)]="editForm.minimumPayment"
+      /></label>
+      <label class="edit-field" [class.field-highlight]="highlightedField === 'dueDayOfMonth'"
+        ><span>Monthly due day (1–31)</span
+        ><input
+          data-field="dueDayOfMonth"
+          type="number"
+          min="1"
+          max="31"
+          step="1"
+          [(ngModel)]="editForm.dueDayOfMonth"
+      /></label>
+    </ng-container>
+    <details class="account-details">
+      <summary>Advanced options</summary>
+      <label class="edit-field"
+        ><span>Account name</span><input [(ngModel)]="editForm.name"
+      /></label>
+      <ng-container *ngIf="account.type === 'credit'">
+        <div class="edit-field">
+          <span>Available credit</span
+          ><span>{{
+            getDerivedAvailableCredit() === null
+              ? 'Unknown'
+              : (getDerivedAvailableCredit() | currency)
+          }}</span
+          ><small>Calculated from credit limit and balance.</small>
+        </div>
+      </ng-container>
+    </details>
+    <details class="account-details">
+      <summary>Source metadata</summary>
+      <ng-container
+        [ngTemplateOutlet]="freshness"
+        [ngTemplateOutletContext]="{ $implicit: account }"
+      ></ng-container>
+      <p *ngFor="let field of account.fieldSources | keyvalue">
+        {{ field.key }}: {{ $any(field.value).source }} · {{ $any(field.value).verification }}
+      </p>
+      <p>
+        Manual edits record the edit time. A balance source date remains unknown unless supplied by
+        a verified source.
+      </p>
+    </details>
+    <details
+      class="account-details"
+      *ngIf="account.type === 'loan'"
+      (toggle)="loadLoanGroups(account, $any($event.target).open)"
+    >
+      <summary>Loan-group history (optional)</summary>
+      <p *ngIf="groupLoading[account.id]">Loading loan groups…</p>
+      <p *ngIf="groupErrors[account.id]">{{ groupErrors[account.id] }}</p>
+      <p *ngIf="loanGroupHistory[account.id]?.length === 0">No loan groups recorded.</p>
+      <details *ngFor="let group of loanGroupHistory[account.id]">
+        <summary>{{ group.servicerGroupId }} · {{ group.loanType }}</summary>
+        <p *ngFor="let observation of group.observations">
+          {{ observation.effectiveAt | date: 'longDate' }} · {{ observation.source }} · Fields:
+          {{ observation.fields.join(', ') }} · Balance
+          {{ observation.balance === null ? 'Unknown' : (observation.balance | currency) }} · APR
+          {{ observation.apr === null ? 'Unknown' : observation.apr + '%' }} · Minimum
+          {{
+            observation.minimumPayment === null
+              ? 'Unknown'
+              : (observation.minimumPayment | currency)
+          }}
+        </p>
+      </details>
+    </details>
+    <p class="save-error" *ngIf="saveError" role="alert">{{ saveError }}</p>
+    <div class="edit-actions">
+      <button class="btn-save" (click)="saveEdit(account)" [disabled]="saving">
+        {{ saving ? 'Saving…' : 'Save' }}</button
+      ><button class="btn-cancel" (click)="cancelEdit()" [disabled]="saving">Cancel</button>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #accountDetails let-account>
+  <details class="card-disclosure">
+    <summary [attr.aria-label]="'View details for ' + account.name">
+      <span>View details</span><span class="detail-arrow" aria-hidden="true">↗</span>
+    </summary>
+    <div class="card-detail-content">
+      <h4>Saved account details</h4>
+      <p>{{ account.institution }} · {{ getAccountTypeLabel(account.type) }}</p>
+      <p *ngIf="account.subtype">{{ account.subtype }}</p>
+      <ng-container
+        [ngTemplateOutlet]="freshness"
+        [ngTemplateOutletContext]="{ $implicit: account }"
+      ></ng-container>
+      <p *ngFor="let field of account.fieldSources | keyvalue">
+        {{ field.key }}: {{ $any(field.value).source }} · {{ $any(field.value).verification }}
+      </p>
+      <p *ngIf="!(account.fieldSources | keyvalue)?.length">
+        Field source details are unavailable.
+      </p>
+      <button type="button" class="edit-btn" (click)="openEdit(account)">Edit account</button>
+    </div>
+  </details>
+</ng-template>

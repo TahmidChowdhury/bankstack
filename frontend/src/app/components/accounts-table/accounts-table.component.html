@@ -20,10 +20,16 @@
         <tr *ngFor="let account of accounts">
           <td>{{ account.name }}</td>
           <td>{{ account.institution }}</td>
-          <td [class.debt]="account.type === 'credit'">{{ account.currentBalance | currency }}</td>
+          <td [class.debt]="account.type === 'credit'">
+            {{ account.currentBalance === null ? 'Unknown' : (account.currentBalance | currency) }}
+          </td>
           <td>{{ creditLimit(account) == null ? '—' : (creditLimit(account) | currency) }}</td>
           <td>{{ account.apr == null ? '—' : (account.apr | number: '1.2-2') + '%' }}</td>
-          <td>{{ utilization(account) == null ? '—' : (utilization(account) | number: '1.0-0') + '%' }}</td>
+          <td>
+            {{
+              utilization(account) == null ? '—' : (utilization(account) | number: '1.0-0') + '%'
+            }}
+          </td>
         </tr>
       </tbody>
     </table>

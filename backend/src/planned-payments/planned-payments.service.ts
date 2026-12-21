@@ -46,13 +46,15 @@ export class PlannedPaymentsService {
           type: targetType,
           status: { in: ['PLANNED', 'planned'] },
         },
-        include: { account: { select: { id: true, plaidAccountId: true, name: true } } },
+        include: {
+          account: { select: { id: true, plaidAccountId: true, name: true } },
+        },
       });
 
       if (existing) {
         return {
           id: existing.id,
-          accountId: existing.account.plaidAccountId,
+          accountId: existing.account.plaidAccountId ?? existing.account.id,
           internalAccountId: existing.account.id,
           accountName: existing.account.name,
           amount: existing.amount,
@@ -89,7 +91,8 @@ export class PlannedPaymentsService {
 
     return {
       id: plannedPayment.id,
-      accountId: plannedPayment.account.plaidAccountId,
+      accountId:
+        plannedPayment.account.plaidAccountId ?? plannedPayment.account.id,
       internalAccountId: plannedPayment.account.id,
       accountName: plannedPayment.account.name,
       amount: plannedPayment.amount,
@@ -118,7 +121,7 @@ export class PlannedPaymentsService {
 
     return plannedPayments.map((item) => ({
       id: item.id,
-      accountId: item.account.plaidAccountId,
+      accountId: item.account.plaidAccountId ?? item.account.id,
       internalAccountId: item.account.id,
       accountName: item.account.name,
       amount: item.amount,
@@ -131,7 +134,10 @@ export class PlannedPaymentsService {
     }));
   }
 
-  async update(id: string, dto: UpdatePlannedPaymentDto): Promise<PlannedPaymentResponse> {
+  async update(
+    id: string,
+    dto: UpdatePlannedPaymentDto,
+  ): Promise<PlannedPaymentResponse> {
     const existing = await this.prisma.plannedPayment.findUnique({
       where: { id },
       select: { id: true },
@@ -153,7 +159,7 @@ export class PlannedPaymentsService {
 
     return {
       id: updated.id,
-      accountId: updated.account.plaidAccountId,
+      accountId: updated.account.plaidAccountId ?? updated.account.id,
       internalAccountId: updated.account.id,
       accountName: updated.account.name,
       amount: updated.amount,

@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { compareDebt } from './debt-ranking';
+import { forecastAccounts } from '../financial-records/financial-records.repository';
+import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Strategy = 'avalanche' | 'snowball' | 'hybrid';
@@ -48,50 +50,41 @@ type SimulationResult = {
   monthlyPlan: MonthlyPlanEntry[];
 };
 
-const DEFAULT_APR = 20;
-const MIN_PAYMENT_FLOOR = 25;
-const MIN_PAYMENT_PERCENT = 0.02;
 const MAX_SIM_MONTHS = 600;
 
 @Injectable()
 export class DebtPlanService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async generateDebtPlan(strategy: string, months: number): Promise<GeneratedPlan> {
+  async generateDebtPlan(
+    strategy: string,
+    months: number,
+  ): Promise<GeneratedPlan> {
     const normalizedStrategy = this.normalizeStrategy(strategy);
     const horizonMonths = this.normalizeMonthCount(months);
 
-    const [accounts, incomeSources, recurringExpenses, plannedPayments] = await Promise.all([
-      this.prisma.account.findMany({
-        where: { type: 'credit' },
-        select: {
-          id: true,
-          name: true,
-          currentBalance: true,
-          apr: true,
-          minimumPayment: true,
-          dueDayOfMonth: true,
-        },
-      }),
-      this.prisma.incomeSource.findMany({
-        select: {
-          monthlyIncome: true,
-        },
-      }),
-      this.prisma.recurringExpense.findMany({
-        select: {
-          amount: true,
-        },
-      }),
-      this.prisma.plannedPayment.findMany({
-        select: {
-          accountId: true,
-          amount: true,
-          date: true,
-          status: true,
-        },
-      }),
-    ]);
+    const [accounts, incomeSources, recurringExpenses, plannedPayments] =
+      await Promise.all([
+        forecastAccounts(this.prisma, 'debt'),
+        this.prisma.incomeSource.findMany({
+          select: {
+            monthlyIncome: true,
+          },
+        }),
+        this.prisma.recurringExpense.findMany({
+          select: {
+            amount: true,
+          },
+        }),
+        this.prisma.plannedPayment.findMany({
+          select: {
+            accountId: true,
+            amount: true,
+            date: true,
+            status: true,
+          },
+        }),
+      ]);
 
     const debtAccounts: AccountState[] = accounts
       .filter((account) => account.currentBalance > 0)
@@ -99,16 +92,19 @@ export class DebtPlanService {
         accountId: account.id,
         accountName: account.name,
         balance: account.currentBalance,
-        apr: account.apr ?? DEFAULT_APR,
-        minimumPayment:
-          account.minimumPayment && account.minimumPayment > 0
-            ? account.minimumPayment
-            : Math.max(MIN_PAYMENT_FLOOR, account.currentBalance * MIN_PAYMENT_PERCENT),
+        apr: account.apr,
+        minimumPayment: account.minimumPayment,
         dueDayOfMonth: account.dueDayOfMonth ?? null,
       }));
 
-    const monthlyIncome = incomeSources.reduce((sum, source) => sum + source.monthlyIncome, 0);
-    const monthlyRecurring = recurringExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+    const monthlyIncome = incomeSources.reduce(
+      (sum, source) => sum + source.monthlyIncome,
+      0,
+    );
+    const monthlyRecurring = recurringExpenses.reduce(
+      (sum, expense) => sum + expense.amount,
+      0,
+    );
     const commitments: PlannedCommitment[] = plannedPayments.map((item) => ({
       accountId: item.accountId,
       amount: item.amount,
@@ -116,6 +112,14 @@ export class DebtPlanService {
       status: item.status,
     }));
 
+    if (
+      monthlyIncome <
+      monthlyRecurring +
+        debtAccounts.reduce((sum, a) => sum + a.minimumPayment, 0)
+    )
+      throw new UnprocessableEntityException(
+        'Reported income cannot cover the known obligations; payoff forecast is unavailable.',
+      );
     const startMonth = this.startOfMonth(new Date());
 
     const strategyResult = this.simulate({
@@ -154,7 +158,9 @@ export class DebtPlanService {
     let payoffDate: string | null = null;
     if (strategyFullRun.monthsToPayoff != null) {
       const payoffMonthOffset = Math.max(strategyFullRun.monthsToPayoff - 1, 0);
-      payoffDate = this.formatDate(this.addMonths(startMonth, payoffMonthOffset));
+      payoffDate = this.formatDate(
+        this.addMonths(startMonth, payoffMonthOffset),
+      );
     }
 
     return {
@@ -162,7 +168,10 @@ export class DebtPlanService {
       totalInterest: Number(strategyFullRun.totalInterest.toFixed(2)),
       monthsRemaining: strategyFullRun.monthsToPayoff,
       interestSavedVsMinimumOnly: Number(
-        Math.max(minimumOnlyResult.totalInterest - strategyFullRun.totalInterest, 0).toFixed(2),
+        Math.max(
+          minimumOnlyResult.totalInterest - strategyFullRun.totalInterest,
+          0,
+        ).toFixed(2),
       ),
       monthlyPlan: strategyResult.monthlyPlan,
     };
@@ -201,20 +210,38 @@ export class DebtPlanService {
         .filter((item) => this.sameYearMonth(item.date, monthDate))
         .filter((item) => item.status.toUpperCase() === 'PLANNED');
 
-      const plannedCommitmentTotal = monthlyPlanned.reduce((sum, item) => sum + item.amount, 0);
+      if (
+        monthlyPlanned.reduce((sum, a) => sum + a.amount, 0) >
+        params.monthlyIncome - params.monthlyRecurring
+      )
+        throw new UnprocessableEntityException(
+          'Planned payments exceed reported monthly funding.',
+        );
+      const plannedCommitmentTotal = monthlyPlanned.reduce(
+        (sum, item) => sum + item.amount,
+        0,
+      );
       let available =
-        params.monthlyIncome - params.monthlyRecurring - minimumTotal - plannedCommitmentTotal;
+        params.monthlyIncome -
+        params.monthlyRecurring -
+        minimumTotal -
+        plannedCommitmentTotal;
 
       let spentPlanned = 0;
       for (const commitment of monthlyPlanned) {
-        const account = state.find((item) => item.accountId === commitment.accountId);
+        const account = state.find(
+          (item) => item.accountId === commitment.accountId,
+        );
         if (!account || account.balance <= 0.01) {
           continue;
         }
         const amountPaid = Math.min(account.balance, commitment.amount);
         account.balance -= amountPaid;
         spentPlanned += amountPaid;
-        const existing = paymentMap.get(account.accountId) ?? { total: 0, minimum: 0 };
+        const existing = paymentMap.get(account.accountId) ?? {
+          total: 0,
+          minimum: 0,
+        };
         paymentMap.set(account.accountId, {
           total: existing.total + amountPaid,
           minimum: existing.minimum,
@@ -227,10 +254,17 @@ export class DebtPlanService {
         if (account.balance <= 0.01) {
           continue;
         }
-        const amountPaid = Math.min(account.balance, account.minimumPayment);
+        const alreadyPlanned = paymentMap.get(account.accountId)?.total ?? 0;
+        const amountPaid = Math.min(
+          account.balance,
+          Math.max(account.minimumPayment - alreadyPlanned, 0),
+        );
         account.balance -= amountPaid;
         spentMinimum += amountPaid;
-        const existing = paymentMap.get(account.accountId) ?? { total: 0, minimum: 0 };
+        const existing = paymentMap.get(account.accountId) ?? {
+          total: 0,
+          minimum: 0,
+        };
         paymentMap.set(account.accountId, {
           total: existing.total + amountPaid,
           minimum: existing.minimum + amountPaid,
@@ -248,7 +282,10 @@ export class DebtPlanService {
           const amountPaid = Math.min(available, target.balance);
           target.balance -= amountPaid;
           available -= amountPaid;
-          const existing = paymentMap.get(target.accountId) ?? { total: 0, minimum: 0 };
+          const existing = paymentMap.get(target.accountId) ?? {
+            total: 0,
+            minimum: 0,
+          };
           paymentMap.set(target.accountId, {
             total: existing.total + amountPaid,
             minimum: existing.minimum,
@@ -272,9 +309,12 @@ export class DebtPlanService {
           const account = state.find((item) => item.accountId === accountId);
           const dueDate =
             account?.dueDayOfMonth != null
-              ? this.formatDate(this.dateForDayInMonth(monthDate, account.dueDayOfMonth))
+              ? this.formatDate(
+                  this.dateForDayInMonth(monthDate, account.dueDayOfMonth),
+                )
               : null;
-          const paymentDate = dueDate ?? this.formatDate(this.dateForDayInMonth(monthDate, 1));
+          const paymentDate =
+            dueDate ?? this.formatDate(this.dateForDayInMonth(monthDate, 1));
           return {
             accountId,
             accountName: account?.accountName ?? 'Unknown',
@@ -293,7 +333,10 @@ export class DebtPlanService {
       });
     }
 
-    if (monthsToPayoff == null && !state.some((account) => account.balance > 0.01)) {
+    if (
+      monthsToPayoff == null &&
+      !state.some((account) => account.balance > 0.01)
+    ) {
       monthsToPayoff = monthlyPlan.length;
     }
 
@@ -304,30 +347,17 @@ export class DebtPlanService {
     };
   }
 
-  private pickTargetAccount(accounts: AccountState[], strategy: Strategy): AccountState {
-    if (strategy === 'snowball') {
-      return [...accounts].sort((a, b) => {
-        if (a.balance !== b.balance) {
-          return a.balance - b.balance;
-        }
-        return b.apr - a.apr;
-      })[0];
-    }
-
-    if (strategy === 'hybrid') {
+  private pickTargetAccount(
+    accounts: AccountState[],
+    strategy: Strategy,
+  ): AccountState {
+    if (strategy === 'hybrid')
       return [...accounts].sort((a, b) => {
         const scoreA = a.apr * 0.7 + (1 / Math.max(a.balance, 1)) * 1000 * 0.3;
         const scoreB = b.apr * 0.7 + (1 / Math.max(b.balance, 1)) * 1000 * 0.3;
         return scoreB - scoreA;
       })[0];
-    }
-
-    return [...accounts].sort((a, b) => {
-      if (a.apr !== b.apr) {
-        return b.apr - a.apr;
-      }
-      return a.balance - b.balance;
-    })[0];
+    return [...accounts].sort((a, b) => compareDebt(a, b, strategy))[0];
   }
 
   private normalizeStrategy(strategy: string): Strategy {

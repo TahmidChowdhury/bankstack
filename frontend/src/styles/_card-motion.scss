@@ -1,0 +1,247 @@
+// Angular-native motion inspired by Animate UI and Aceternity cards.
+.accounts-page .account-card,
+.household .metrics > article,
+.household .metrics > div,
+.household .planner .motion-card,
+.household .plan-motion {
+  background-image: radial-gradient(
+    ellipse at top right,
+    color-mix(in srgb, var(--accent) 9%, transparent),
+    transparent 65%
+  );
+  border: 1px solid var(--card-border, var(--border));
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  transition:
+    transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 240ms ease,
+    box-shadow 240ms ease;
+}
+
+.household details.plan-motion[open],
+.household .plan-motion:focus-within,
+.household .plan-motion:has(details[open]),
+.household .planner details.motion-card[open],
+.household .planner .motion-card:focus-within,
+.household .planner .motion-card:has(details[open]),
+.accounts-page .account-card:focus-within,
+.accounts-page .account-card:has(.card-disclosure[open]) {
+  border-color: var(--card-border, var(--accent-border));
+  box-shadow:
+    0 0 0 1px var(--card-border, var(--accent-border)),
+    var(--shadow);
+}
+
+.accounts-page .card-disclosure {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 48px;
+    gap: 12px;
+    color: var(--accent-text);
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  &[open] .detail-arrow {
+    transform: rotate(90deg);
+  }
+}
+
+.card-detail-content {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  overflow-wrap: anywhere;
+  animation: card-details-enter 220ms ease-out;
+}
+
+.detail-arrow {
+  display: inline-block;
+  transition: transform 220ms ease;
+}
+
+.household .view-nav button,
+.household .schedule-controls button,
+.card-detail-action {
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.household .view-nav button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px 0 var(--accent-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .household .plan-motion:not(.motion-surface):hover,
+  .household .planner .motion-card:hover,
+  .accounts-page .account-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--card-border, var(--accent-border));
+    box-shadow:
+      0 12px 28px color-mix(in srgb, var(--accent) 12%, transparent),
+      var(--shadow);
+  }
+  .card-detail-action:hover .detail-arrow {
+    transform: translate(2px, -2px);
+  }
+}
+
+@keyframes card-details-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .household .plan-motion,
+  .household .planner .motion-card,
+  .accounts-page .account-card,
+  .household .metrics > article,
+  .household .metrics > div,
+  .household .view-nav button,
+  .household .schedule-controls button,
+  .card-detail-action,
+  .detail-arrow {
+    transition: none;
+  }
+  .household .plan-motion:not(.motion-surface):hover,
+  .household .planner .motion-card:hover,
+  .accounts-page .account-card:hover,
+  .card-detail-action:hover .detail-arrow {
+    transform: none;
+  }
+  .card-detail-content {
+    animation: none;
+  }
+}
+
+// Preserve the planner's evidence and shortfall colors in every interaction state.
+.household .planner {
+  .opportunity.motion-card {
+    --card-border: var(--success-border);
+  }
+  .opportunity.blocked.motion-card,
+  .motion-card.needs-review {
+    --card-border: var(--warning-border);
+  }
+  .motion-card.has-shortfall {
+    --card-border: var(--danger-border);
+  }
+  .debt-payoff.motion-card,
+  .simulation.motion-card,
+  .timeline.motion-card {
+    padding: 1.25rem;
+    margin: 1.5rem 0;
+  }
+  .motion-card details[open] > dl {
+    animation: card-details-enter 220ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .household .planner .motion-card details[open] > dl {
+    animation: none;
+  }
+}
+
+// Calendar events keep payment-method colors; only individual items lift.
+.household .calendar-event.plan-motion {
+  --card-border: var(--accent-border);
+  border-radius: 9px;
+  border-left: 3px solid var(--accent);
+  &.manual {
+    --card-border: var(--warning-border);
+    border-left-color: var(--warning);
+  }
+  &.unknown {
+    --card-border: var(--border);
+    border-left-color: var(--text-muted);
+  }
+  &.income {
+    --card-border: var(--success-border);
+    border-left-color: var(--success);
+  }
+}
+.household .schedule-row.plan-motion {
+  padding: 16px;
+  margin: 10px 0;
+  &.income-row {
+    --card-border: var(--success-border);
+  }
+}
+.household .schedule-controls button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px 0 var(--accent-text);
+}
+.household details.plan-motion > summary {
+  min-height: 32px;
+}
+.household details.plan-motion[open] > .table-scroll,
+.household details.plan-motion[open] > table {
+  animation: card-details-enter 220ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .household details.plan-motion[open] > .table-scroll,
+  .household details.plan-motion[open] > table {
+    animation: none;
+  }
+}
+
+.household .tool-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.household .tool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 22px;
+  color: var(--text-primary);
+  text-decoration: none;
+  background-color: var(--bg-surface);
+}
+.household .tool-description {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.household .tool-open {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 12px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.household .version-card {
+  padding: 16px;
+  margin-top: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.household .history-tools details.plan-motion[open] > p {
+  animation: card-details-enter 220ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .household .history-tools details.plan-motion[open] > p {
+    animation: none;
+  }
+}

@@ -10,21 +10,21 @@
   h1 {
     font-size: 2rem;
     font-weight: 700;
-    color: #1a1a2e;
+    color: var(--text-primary);
     margin: 0;
   }
 
   .subtitle {
-    color: #6c757d;
+    color: var(--text-muted);
     margin-top: 4px;
   }
 }
 
 .calculator-form {
-  background: #fff;
+  background: var(--bg-surface);
   border-radius: 12px;
   padding: 24px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow);
   display: flex;
   align-items: flex-end;
   gap: 20px;
@@ -37,31 +37,32 @@
 
     label {
       font-weight: 600;
-      color: #1a1a2e;
+      color: var(--text-primary);
       font-size: 0.875rem;
     }
 
     .input-wrapper {
       display: flex;
       align-items: center;
-      border: 1px solid #dee2e6;
+      border: 1px solid var(--border);
       border-radius: 8px;
       overflow: hidden;
 
       .currency-prefix {
         padding: 10px 12px;
-        background: #f8f9fa;
-        color: #6c757d;
+        background: var(--bg-subtle);
+        color: var(--text-muted);
         font-weight: 600;
-        border-right: 1px solid #dee2e6;
+        border-right: 1px solid var(--border);
       }
 
       .payment-input {
         padding: 10px 16px;
         border: none;
         font-size: 1rem;
-        color: #1a1a2e;
+        color: var(--text-primary);
         width: 150px;
+        background: var(--bg-surface);
 
         &:focus {
           outline: none;
@@ -80,11 +81,11 @@
   font-size: 1rem;
 
   &.btn-primary {
-    background: #4361ee;
-    color: #fff;
+    background: var(--accent);
+    color: var(--on-accent);
 
     &:hover:not(:disabled) {
-      background: #3350dd;
+      background: var(--accent-hover);
     }
 
     &:disabled {
@@ -103,17 +104,17 @@
   }
 
   .stat-card {
-    background: #fff;
+    background: var(--bg-surface);
     border-radius: 12px;
     padding: 20px;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow);
     display: flex;
     flex-direction: column;
     gap: 8px;
 
     .stat-label {
       font-size: 0.875rem;
-      color: #6c757d;
+      color: var(--text-muted);
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
@@ -122,14 +123,14 @@
     .stat-value {
       font-size: 1.5rem;
       font-weight: 700;
-      color: #1a1a2e;
+      color: var(--text-primary);
 
       &.negative {
-        color: #dc3545;
+        color: var(--danger);
       }
 
       &.positive {
-        color: #28a745;
+        color: var(--success);
       }
     }
   }
@@ -141,15 +142,16 @@
   h2 {
     font-size: 1.25rem;
     font-weight: 600;
-    color: #1a1a2e;
+    color: var(--text-primary);
     margin-bottom: 12px;
   }
 
   .highlight-card {
-    background: linear-gradient(135deg, #4361ee 0%, #7b2d8b 100%);
+    background: linear-gradient(135deg, var(--accent-soft) 0%, var(--purple-soft) 100%);
     border-radius: 12px;
     padding: 24px;
-    color: #fff;
+    color: var(--text-primary);
+    border: 1px solid var(--accent-border);
 
     .highlight-name {
       font-size: 1.5rem;
@@ -180,20 +182,20 @@
   h2 {
     font-size: 1.25rem;
     font-weight: 600;
-    color: #1a1a2e;
+    color: var(--text-primary);
     margin-bottom: 4px;
   }
 
   .description {
-    color: #6c757d;
+    color: var(--text-muted);
     margin-bottom: 16px;
   }
 }
 
 .debt-list {
-  background: #fff;
+  background: var(--bg-surface);
   border-radius: 12px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -202,7 +204,7 @@
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border);
 
   &:last-child {
     border-bottom: none;
@@ -212,8 +214,8 @@
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: #4361ee;
-    color: #fff;
+    background: var(--accent);
+    color: var(--on-accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -226,7 +228,7 @@
 
     .debt-name {
       font-weight: 600;
-      color: #1a1a2e;
+      color: var(--text-primary);
       display: block;
     }
 
@@ -237,7 +239,7 @@
 
       span {
         font-size: 0.875rem;
-        color: #6c757d;
+        color: var(--text-muted);
       }
     }
   }
@@ -248,37 +250,37 @@
     .payoff-time {
       display: block;
       font-weight: 700;
-      color: #1a1a2e;
+      color: var(--text-primary);
     }
 
     .interest-paid {
       font-size: 0.875rem;
-      color: #dc3545;
+      color: var(--danger);
     }
   }
 }
 
 .info-box {
-  background: #fff;
+  background: var(--bg-surface);
   border-radius: 12px;
   padding: 24px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow);
 
   h2 {
     font-size: 1.25rem;
     font-weight: 600;
-    color: #1a1a2e;
+    color: var(--text-primary);
     margin-bottom: 16px;
   }
 
   ol {
-    color: #495057;
+    color: var(--text-secondary);
     padding-left: 20px;
     line-height: 2;
   }
 
   p {
-    color: #6c757d;
+    color: var(--text-muted);
     margin-top: 12px;
     font-style: italic;
   }
@@ -290,8 +292,8 @@
   margin-bottom: 16px;
 
   &.alert-error {
-    background: #f8d7da;
-    color: #721c24;
-    border: 1px solid #f5c6cb;
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
   }
 }

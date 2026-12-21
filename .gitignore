@@ -30,3 +30,12 @@ backend/prisma/seed-data.json
 
 # Local notes vault (Obsidian-friendly, not committed)
 notes/
+
+# Private staged household handoff
+backend/prisma/household-handoff.json
+
+# Private user-reported financial context and dated exports
+financial-context.json
+financial-context-*.json
+financial-context*.json
+bankstack-*-transactions-*.csv

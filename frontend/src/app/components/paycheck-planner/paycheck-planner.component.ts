@@ -79,24 +79,34 @@ export class PaycheckPlannerComponent {
     const afterObligations = Math.max(amount - totalRequired - livingExpenses, 0);
     const remainingBuffer = afterObligations * 0.1;
     const extraDebtPayment = Math.max(afterObligations - remainingBuffer, 0);
-    return { recurringBills, creditCardMinimums, livingExpenses, extraDebtPayment, remainingBuffer };
+    return {
+      recurringBills,
+      creditCardMinimums,
+      livingExpenses,
+      extraDebtPayment,
+      remainingBuffer,
+    };
   }
 
   constructor(private plannedPaymentsService: PlannedPaymentsService) {}
 
   simulateExtraPayment(): void {
     const card = this.recommendedAccount;
-    if (!card || card.currentBalance <= 0) {
+    if (
+      !card ||
+      card.currentBalance === null ||
+      card.apr === null ||
+      card.minimumPayment === null ||
+      card.minimumPayment <= 0 ||
+      card.currentBalance <= 0
+    ) {
       this.simulation = null;
       return;
     }
 
-    const apr = card.apr ?? 0;
+    const apr = card.apr;
     const monthlyRate = apr / 100 / 12;
-    const minimumPayment =
-      card.minimumPayment && card.minimumPayment > 0
-        ? card.minimumPayment
-        : Math.max(25, card.currentBalance * 0.02);
+    const minimumPayment = card.minimumPayment;
 
     const baseline = this.simulate(card.currentBalance, monthlyRate, minimumPayment);
     const improvedStartingBalance = Math.max(

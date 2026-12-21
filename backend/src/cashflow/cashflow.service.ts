@@ -1,3 +1,4 @@
+import { forecastAccounts } from '../financial-records/financial-records.repository';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -57,12 +58,16 @@ export class CashflowService {
     const horizonDays = 30;
     const end = this.addDays(today, horizonDays - 1);
 
-    const [incomeSources, recurringExpenses, accounts, plannedPayments, creditAccounts] = await Promise.all([
+    const [
+      incomeSources,
+      recurringExpenses,
+      accounts,
+      plannedPayments,
+      creditAccounts,
+    ] = await Promise.all([
       this.prisma.incomeSource.findMany(),
       this.prisma.recurringExpense.findMany(),
-      this.prisma.account.findMany({
-        where: { type: 'depository' },
-      }),
+      forecastAccounts(this.prisma, 'cash'),
 
       this.prisma.plannedPayment.findMany({
         where: {
@@ -82,17 +87,7 @@ export class CashflowService {
           },
         },
       }),
-      this.prisma.account.findMany({
-        where: { type: 'credit' },
-        select: {
-          id: true,
-          name: true,
-          currentBalance: true,
-          apr: true,
-          minimumPayment: true,
-          dueDayOfMonth: true,
-        },
-      }),
+      forecastAccounts(this.prisma, 'debt'),
     ]);
 
     const startingCash = accounts.reduce(
@@ -106,14 +101,21 @@ export class CashflowService {
       for (const day of days) {
         const dates = this.datesForDayOfMonthInRange(today, end, day);
         for (const date of dates) {
-          paychecks.push({ date: this.formatDate(date), amount: source.perPaycheckAmount });
+          paychecks.push({
+            date: this.formatDate(date),
+            amount: source.perPaycheckAmount,
+          });
         }
       }
     }
 
     const upcomingBills: UpcomingBill[] = [];
     for (const expense of recurringExpenses) {
-      const dates = this.datesForDayOfMonthInRange(today, end, expense.dayOfMonth);
+      const dates = this.datesForDayOfMonthInRange(
+        today,
+        end,
+        expense.dayOfMonth,
+      );
       for (const date of dates) {
         upcomingBills.push({
           name: expense.name,
@@ -125,28 +127,38 @@ export class CashflowService {
 
     // --- Credit card minimum + strategy extra payments ---
     const normalizedStrategy =
-      strategy === 'avalanche' ? 'avalanche' : strategy === 'snowball' ? 'snowball' : null;
+      strategy === 'avalanche'
+        ? 'avalanche'
+        : strategy === 'snowball'
+          ? 'snowball'
+          : null;
     const activeCards = creditAccounts.filter(
       (c) => c.currentBalance > 0 && c.dueDayOfMonth != null,
     );
     const MIN_FLOOR = 25;
     const cardMin = new Map<string, number>();
     for (const card of activeCards) {
-      const min =
-        card.minimumPayment != null && card.minimumPayment > 0
-          ? card.minimumPayment
-          : Math.max(MIN_FLOOR, card.currentBalance * 0.02);
+      const min = card.minimumPayment;
       cardMin.set(card.id, min);
     }
     const cardExtra = new Map<string, number>();
     if (normalizedStrategy) {
-      const totalMonthlyIncome = incomeSources.reduce((s, i) => s + i.monthlyIncome, 0);
-      const totalMonthlyRecurring = recurringExpenses.reduce((s, e) => s + e.amount, 0);
+      const totalMonthlyIncome = incomeSources.reduce(
+        (s, i) => s + i.monthlyIncome,
+        0,
+      );
+      const totalMonthlyRecurring = recurringExpenses.reduce(
+        (s, e) => s + e.amount,
+        0,
+      );
       const totalMinimums = [...cardMin.values()].reduce((s, v) => s + v, 0);
-      let extraBudget = Math.max(0, totalMonthlyIncome - totalMonthlyRecurring - totalMinimums);
+      let extraBudget = Math.max(
+        0,
+        totalMonthlyIncome - totalMonthlyRecurring - totalMinimums,
+      );
       const sorted = [...activeCards].sort((a, b) =>
         normalizedStrategy === 'avalanche'
-          ? (b.apr ?? 0) - (a.apr ?? 0)
+          ? b.apr - a.apr
           : a.currentBalance - b.currentBalance,
       );
       for (const card of sorted) {
@@ -160,28 +172,55 @@ export class CashflowService {
     }
     // Keys of planned records so we don't double-count
     const plannedKeys = new Set(
-      plannedPayments.map((pp) => `${pp.accountId}-${this.formatDate(pp.date)}`),
+      plannedPayments.map(
+        (pp) => `${pp.accountId}-${this.formatDate(pp.date)}`,
+      ),
     );
     // card bills for the base (min-only) projection — not part of upcomingBills list
-    type CardBill = { id: string; minAmount: number; strategyAmount: number; dueDate: string };
+    type CardBill = {
+      id: string;
+      minAmount: number;
+      strategyAmount: number;
+      dueDate: string;
+    };
     const cardBills: CardBill[] = [];
     for (const card of activeCards) {
-      const dueDates = this.datesForDayOfMonthInRange(today, end, card.dueDayOfMonth!);
+      const dueDates = this.datesForDayOfMonthInRange(
+        today,
+        end,
+        card.dueDayOfMonth!,
+      );
       for (const date of dueDates) {
         const dateStr = this.formatDate(date);
         if (plannedKeys.has(`${card.id}-${dateStr}`)) continue;
         const minAmt = cardMin.get(card.id) ?? 0;
         const extraAmt = cardExtra.get(card.id) ?? 0;
-        cardBills.push({ id: card.id, minAmount: minAmt, strategyAmount: minAmt + extraAmt, dueDate: dateStr });
-        upcomingBills.push({ name: card.name, amount: Number((minAmt + extraAmt).toFixed(2)), dueDate: dateStr });
+        cardBills.push({
+          id: card.id,
+          minAmount: minAmt,
+          strategyAmount: minAmt + extraAmt,
+          dueDate: dateStr,
+        });
+        upcomingBills.push({
+          name: card.name,
+          amount: Number((minAmt + extraAmt).toFixed(2)),
+          dueDate: dateStr,
+        });
       }
     }
     // ---------------------------------------------------
 
-    const incomeNext30Days = paychecks.reduce((sum, item) => sum + item.amount, 0);
-    const plannedPaymentTotal = plannedPayments.reduce((sum, item) => sum + item.amount, 0);
+    const incomeNext30Days = paychecks.reduce(
+      (sum, item) => sum + item.amount,
+      0,
+    );
+    const plannedPaymentTotal = plannedPayments.reduce(
+      (sum, item) => sum + item.amount,
+      0,
+    );
     const expensesNext30Days =
-      upcomingBills.reduce((sum, bill) => sum + bill.amount, 0) + plannedPaymentTotal;
+      upcomingBills.reduce((sum, bill) => sum + bill.amount, 0) +
+      plannedPaymentTotal;
     const netCashflow = incomeNext30Days - expensesNext30Days;
 
     paychecks.sort((a, b) => a.date.localeCompare(b.date));
@@ -203,7 +242,11 @@ export class CashflowService {
       add(incomeMap, paycheck.date, paycheck.amount);
     }
     for (const expense of recurringExpenses) {
-      const dates = this.datesForDayOfMonthInRange(today, end, expense.dayOfMonth);
+      const dates = this.datesForDayOfMonthInRange(
+        today,
+        end,
+        expense.dayOfMonth,
+      );
       for (const date of dates) {
         add(recurringMap, this.formatDate(date), expense.amount);
       }
@@ -241,6 +284,7 @@ export class CashflowService {
     let runningStrategy = startingCash;
     let runningBase = startingCash;
     let runningWithSavings = startingCash;
+    let cumulativeSavingsTransfers = 0;
     for (let i = 0; i < horizonDays; i++) {
       const key = this.formatDate(this.addDays(today, i));
       const income = incomeMap.get(key) ?? 0;
@@ -269,16 +313,29 @@ export class CashflowService {
             (cardMinMap.get(futureKey) ?? 0) +
             (plannedMap.get(futureKey) ?? 0);
         }
-        const affordableExtra = Math.min(cardEx, Math.max(0, runningStrategy - reserveNeeded));
+        const affordableExtra = Math.min(
+          cardEx,
+          Math.max(0, runningStrategy - reserveNeeded),
+        );
         runningStrategy -= affordableExtra;
       }
 
       // With savings: same as strategy but also deducts savings transfer on each paycheck
-      runningWithSavings = runningStrategy - (isPayday ? SAVINGS_TRANSFER_PER_PAYCHECK : 0);
+      if (isPayday) cumulativeSavingsTransfers += SAVINGS_TRANSFER_PER_PAYCHECK;
+      runningWithSavings = runningStrategy - cumulativeSavingsTransfers;
 
-      projectedBalance.push({ date: key, balance: Number(runningStrategy.toFixed(2)) });
-      projectedBalanceBase.push({ date: key, balance: Number(runningBase.toFixed(2)) });
-      projectedBalanceWithSavings.push({ date: key, balance: Number(runningWithSavings.toFixed(2)) });
+      projectedBalance.push({
+        date: key,
+        balance: Number(runningStrategy.toFixed(2)),
+      });
+      projectedBalanceBase.push({
+        date: key,
+        balance: Number(runningBase.toFixed(2)),
+      });
+      projectedBalanceWithSavings.push({
+        date: key,
+        balance: Number(runningWithSavings.toFixed(2)),
+      });
     }
 
     return {
@@ -301,7 +358,11 @@ export class CashflowService {
       .sort((a, b) => a - b);
   }
 
-  private datesForDayOfMonthInRange(start: Date, end: Date, dayOfMonth: number): Date[] {
+  private datesForDayOfMonthInRange(
+    start: Date,
+    end: Date,
+    dayOfMonth: number,
+  ): Date[] {
     const result: Date[] = [];
     const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
     const monthEnd = new Date(end.getFullYear(), end.getMonth(), 1);

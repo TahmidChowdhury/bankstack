@@ -1,3 +1,5 @@
+import { observedSpending } from '../financial-records/financial-records.spending';
+import { forecastAccounts } from '../financial-records/financial-records.repository';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -52,8 +54,6 @@ type FinancialPlan = {
   warnings: string[];
 };
 
-const MIN_PAYMENT_FLOOR = 25;
-const MIN_PAYMENT_PERCENT = 0.03;
 const MIN_RESERVE_FLOOR = 3500;
 const RECOMMENDED_RESERVE_MULTIPLIER = 1.25;
 const CAUTIOUS_RESERVE_MULTIPLIER = 1.5;
@@ -67,111 +67,133 @@ export class FinancialPlanService {
   async getFinancialPlan(reserveOverride?: number): Promise<FinancialPlan> {
     const today = this.startOfDay(new Date());
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-    const nextMonthStart = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const nextMonthStart = new Date(
+      today.getFullYear(),
+      today.getMonth() + 1,
+      1,
+    );
     const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
     const next30DaysEnd = this.addDays(today, 29);
 
-    const [accounts, incomeSources, recurringExpenses, plannedPayments, transactions] =
-      await Promise.all([
-        this.prisma.account.findMany({
-          select: {
-            id: true,
-            name: true,
-            type: true,
-            subtype: true,
-            currentBalance: true,
-            availableBalance: true,
-            minimumPayment: true,
-            dueDayOfMonth: true,
-            apr: true,
+    const [
+      accounts,
+      incomeSources,
+      recurringExpenses,
+      plannedPayments,
+      transactions,
+    ] = await Promise.all([
+      forecastAccounts(this.prisma, 'all'),
+      this.prisma.incomeSource.findMany({
+        select: {
+          monthlyIncome: true,
+          perPaycheckAmount: true,
+          payDays: true,
+        },
+      }),
+      this.prisma.recurringExpense.findMany({
+        select: {
+          amount: true,
+          dayOfMonth: true,
+        },
+      }),
+      this.prisma.plannedPayment.findMany({
+        where: {
+          status: {
+            in: ['PLANNED', 'planned'],
           },
-        }),
-        this.prisma.incomeSource.findMany({
-          select: {
-            monthlyIncome: true,
-            perPaycheckAmount: true,
-            payDays: true,
-          },
-        }),
-        this.prisma.recurringExpense.findMany({
-          select: {
-            amount: true,
-            dayOfMonth: true,
-          },
-        }),
-        this.prisma.plannedPayment.findMany({
-          where: {
-            status: {
-              in: ['PLANNED', 'planned'],
-            },
-          },
-          select: {
-            amount: true,
-            date: true,
-          },
-        }),
-        this.prisma.transaction.findMany({
-          where: {
-            date: {
-              gte: monthStart,
-              lte: today,
-            },
-            amount: {
-              gt: 0,
-            },
-          },
-          select: {
-            amount: true,
-          },
-        }),
-      ] as const);
+        },
+        select: {
+          amount: true,
+          date: true,
+        },
+      }),
+      observedSpending(this.prisma, monthStart, today),
+    ] as const);
 
-    const depositoryAccounts = accounts.filter((account) => account.type === 'depository');
+    const depositoryAccounts = accounts.filter(
+      (account) => account.type === 'depository',
+    );
     const creditAccounts = accounts.filter(
-      (account) => account.type === 'credit' || account.subtype === 'credit card',
+      (account) => !!account.debtKind && account.debtKind !== 'mortgage',
     );
 
     const totalCash = this.roundMoney(
-      depositoryAccounts.reduce((sum, account) => sum + Math.max(account.currentBalance, 0), 0),
+      depositoryAccounts.reduce(
+        (sum, account) => sum + Math.max(account.currentBalance, 0),
+        0,
+      ),
     );
     const totalDebt = this.roundMoney(
-      creditAccounts.reduce((sum, account) => sum + Math.max(account.currentBalance, 0), 0),
+      creditAccounts.reduce(
+        (sum, account) => sum + Math.max(account.currentBalance, 0),
+        0,
+      ),
     );
     const netWorth = this.roundMoney(totalCash - totalDebt);
 
-    const monthlyIncome = incomeSources.reduce((sum, source) => sum + source.monthlyIncome, 0);
-    const monthlyRecurring = recurringExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-    const monthlyMinimums = creditAccounts.reduce(
-      (sum, account) => sum + this.calculateMinimumPayment(account.minimumPayment, account.currentBalance),
+    const monthlyIncome = incomeSources.reduce(
+      (sum, source) => sum + source.monthlyIncome,
       0,
     );
-    const monthlyObligations = this.roundMoney(monthlyRecurring + monthlyMinimums);
+    const monthlyRecurring = recurringExpenses.reduce(
+      (sum, expense) => sum + expense.amount,
+      0,
+    );
+    const monthlyMinimums = creditAccounts.reduce(
+      (sum, account) =>
+        sum +
+        this.calculateMinimumPayment(
+          account.minimumPayment,
+          account.currentBalance,
+        ),
+      0,
+    );
+    const monthlyObligations = this.roundMoney(
+      monthlyRecurring + monthlyMinimums,
+    );
 
     const plannedPaymentsCurrentMonth = this.roundMoney(
       plannedPayments
-        .filter((payment) => payment.date >= monthStart && payment.date < nextMonthStart)
+        .filter(
+          (payment) =>
+            payment.date >= monthStart && payment.date < nextMonthStart,
+        )
         .reduce((sum, payment) => sum + payment.amount, 0),
     );
     const plannedPaymentsNext30Days = this.roundMoney(
       plannedPayments
-        .filter((payment) => payment.date >= today && payment.date <= next30DaysEnd)
+        .filter(
+          (payment) => payment.date >= today && payment.date <= next30DaysEnd,
+        )
         .reduce((sum, payment) => sum + payment.amount, 0),
     );
 
     const spentToDate = this.roundMoney(
       transactions.reduce((sum, transaction) => sum + transaction.amount, 0),
     );
-    const fixedObligations = this.roundMoney(monthlyObligations + plannedPaymentsCurrentMonth);
-    const remainingToSpend = this.roundMoney(monthlyIncome - fixedObligations - spentToDate);
+    const fixedObligations = this.roundMoney(
+      monthlyObligations + plannedPaymentsCurrentMonth,
+    );
+    const remainingToSpend = this.roundMoney(
+      monthlyIncome - fixedObligations - spentToDate,
+    );
     const daysRemaining = Math.max(monthEnd.getDate() - today.getDate() + 1, 1);
     const dailyBudget = this.roundMoney(remainingToSpend / daysRemaining);
 
-    const reserveFloor = this.roundMoney(Math.max(monthlyObligations, MIN_RESERVE_FLOOR));
+    const reserveFloor = this.roundMoney(
+      Math.max(monthlyObligations, MIN_RESERVE_FLOOR),
+    );
     const recommendedReserve = this.roundMoney(
-      Math.max(monthlyObligations * RECOMMENDED_RESERVE_MULTIPLIER, MIN_RECOMMENDED_RESERVE),
+      Math.max(
+        monthlyObligations * RECOMMENDED_RESERVE_MULTIPLIER,
+        MIN_RECOMMENDED_RESERVE,
+      ),
     );
     const cautiousReserve = this.roundMoney(
-      Math.max(monthlyObligations * CAUTIOUS_RESERVE_MULTIPLIER, MIN_CAUTIOUS_RESERVE),
+      Math.max(
+        monthlyObligations * CAUTIOUS_RESERVE_MULTIPLIER,
+        MIN_CAUTIOUS_RESERVE,
+      ),
     );
     const reserveTarget = this.clampReserve(
       reserveOverride,
@@ -180,16 +202,22 @@ export class FinancialPlanService {
       totalCash,
     );
     const reserveMonthsCovered =
-      monthlyObligations > 0 ? this.roundMoney(reserveTarget / monthlyObligations) : 0;
-    const deployableNow = this.roundMoney(Math.max(totalCash - reserveTarget, 0));
+      monthlyObligations > 0
+        ? this.roundMoney(reserveTarget / monthlyObligations)
+        : 0;
+    const deployableNow = this.roundMoney(
+      Math.max(totalCash - reserveTarget, 0),
+    );
 
     const nextPaycheck = this.nextPaycheck(incomeSources, today);
-    const nextPaycheckDate = nextPaycheck ? this.formatDate(nextPaycheck.date) : null;
+    const nextPaycheckDate = nextPaycheck
+      ? this.formatDate(nextPaycheck.date)
+      : null;
     const nextPaycheckAmount = this.roundMoney(nextPaycheck?.amount ?? 0);
 
     const monthlyInterestEstimate = this.roundMoney(
       creditAccounts.reduce((sum, account) => {
-        if (!account.apr || account.currentBalance <= 0) {
+        if (account.currentBalance <= 0) {
           return sum;
         }
         return sum + account.currentBalance * (account.apr / 100 / 12);
@@ -214,17 +242,26 @@ export class FinancialPlanService {
             : null;
         const daysUntilDue =
           dueDate != null
-            ? Math.round((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+            ? Math.round(
+                (dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
+              )
             : null;
-        const score = this.priorityScore(account.currentBalance, account.apr ?? 0, daysUntilDue);
+        const score = this.priorityScore(
+          account.currentBalance,
+          account.apr,
+          daysUntilDue,
+        );
 
         return {
           accountId: account.id,
           accountName: account.name,
           balance: this.roundMoney(account.currentBalance),
-          apr: this.roundMoney(account.apr ?? 0),
+          apr: this.roundMoney(account.apr),
           minimumPayment: this.roundMoney(
-            this.calculateMinimumPayment(account.minimumPayment, account.currentBalance),
+            this.calculateMinimumPayment(
+              account.minimumPayment,
+              account.currentBalance,
+            ),
           ),
           dueDate: dueDate ? this.formatDate(dueDate) : null,
           daysUntilDue,
@@ -249,7 +286,11 @@ export class FinancialPlanService {
         dueDate: target.dueDate,
         daysUntilDue: target.daysUntilDue,
         priority: index + 1,
-        reason: this.buildReason(target.balance, target.apr, target.daysUntilDue),
+        reason: this.buildReason(
+          target.balance,
+          target.apr,
+          target.daysUntilDue,
+        ),
       }));
 
     const warnings: string[] = [];
@@ -261,11 +302,15 @@ export class FinancialPlanService {
     }
 
     if (remainingToSpend < 0) {
-      warnings.push('This month is already over budget after fixed obligations and spending to date.');
+      warnings.push(
+        'This month is already over budget after fixed obligations and spending to date.',
+      );
     }
 
     if (plannedPaymentsNext30Days <= 0) {
-      warnings.push('No planned debt payments are scheduled in the next 30 days yet.');
+      warnings.push(
+        'No planned debt payments are scheduled in the next 30 days yet.',
+      );
     }
 
     if (nextPaycheckDate) {
@@ -312,20 +357,31 @@ export class FinancialPlanService {
     };
   }
 
-  private calculateMinimumPayment(stored: number | null, balance: number): number {
+  private calculateMinimumPayment(
+    stored: number | null,
+    balance: number,
+  ): number {
     if (stored != null && stored > 0) {
       return stored;
     }
-    return Math.max(MIN_PAYMENT_FLOOR, balance * MIN_PAYMENT_PERCENT);
+    return stored!;
   }
 
   private calculateDebtUtilization(
-    accounts: Array<{ currentBalance: number; availableBalance: number | null }>,
+    accounts: Array<{
+      currentBalance: number;
+      availableBalance: number | null;
+    }>,
   ): number {
-    const totalUsed = accounts.reduce((sum, account) => sum + Math.max(account.currentBalance, 0), 0);
+    const totalUsed = accounts.reduce(
+      (sum, account) => sum + Math.max(account.currentBalance, 0),
+      0,
+    );
     const totalLimit = accounts.reduce(
       (sum, account) =>
-        sum + Math.max(account.currentBalance, 0) + Math.max(account.availableBalance ?? 0, 0),
+        sum +
+        Math.max(account.currentBalance, 0) +
+        Math.max(account.availableBalance ?? 0, 0),
       0,
     );
 
@@ -336,7 +392,11 @@ export class FinancialPlanService {
     return (totalUsed / totalLimit) * 100;
   }
 
-  private priorityScore(balance: number, apr: number, daysUntilDue: number | null): number {
+  private priorityScore(
+    balance: number,
+    apr: number,
+    daysUntilDue: number | null,
+  ): number {
     let score = apr;
 
     if (balance <= 75) {
@@ -356,7 +416,11 @@ export class FinancialPlanService {
     return score;
   }
 
-  private buildReason(balance: number, apr: number, daysUntilDue: number | null): string {
+  private buildReason(
+    balance: number,
+    apr: number,
+    daysUntilDue: number | null,
+  ): string {
     if (balance <= 75) {
       return 'Tiny high-interest balance. Clear it immediately and move on.';
     }
@@ -399,14 +463,19 @@ export class FinancialPlanService {
     const payoutsByDate = new Map<string, number>();
 
     for (const source of sources) {
-      const payDays = Array.from(new Set(source.payDays.map((day) => Math.floor(day))))
+      const payDays = Array.from(
+        new Set(source.payDays.map((day) => Math.floor(day))),
+      )
         .filter((day) => day >= 1 && day <= 31)
         .sort((a, b) => a - b);
 
       for (const payDay of payDays) {
         const date = this.nextOccurrence(today, payDay);
         const key = this.formatDate(date);
-        payoutsByDate.set(key, (payoutsByDate.get(key) ?? 0) + source.perPaycheckAmount);
+        payoutsByDate.set(
+          key,
+          (payoutsByDate.get(key) ?? 0) + source.perPaycheckAmount,
+        );
       }
     }
 
@@ -422,7 +491,11 @@ export class FinancialPlanService {
   }
 
   private nextOccurrence(from: Date, dayOfMonth: number): Date {
-    const lastDay = new Date(from.getFullYear(), from.getMonth() + 1, 0).getDate();
+    const lastDay = new Date(
+      from.getFullYear(),
+      from.getMonth() + 1,
+      0,
+    ).getDate();
     const clampedDay = Math.min(Math.max(Math.floor(dayOfMonth), 1), lastDay);
     const candidate = new Date(from.getFullYear(), from.getMonth(), clampedDay);
 
@@ -431,7 +504,11 @@ export class FinancialPlanService {
     }
 
     const nextMonth = new Date(from.getFullYear(), from.getMonth() + 1, 1);
-    const nextMonthLastDay = new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate();
+    const nextMonthLastDay = new Date(
+      nextMonth.getFullYear(),
+      nextMonth.getMonth() + 1,
+      0,
+    ).getDate();
     return new Date(
       nextMonth.getFullYear(),
       nextMonth.getMonth(),

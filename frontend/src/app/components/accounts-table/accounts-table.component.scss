@@ -1,22 +1,22 @@
 .panel {
-  background: #ffffff;
+  background: var(--bg-surface);
   border-radius: 12px;
   padding: 16px;
-  box-shadow: 0 8px 24px rgba(20, 28, 44, 0.06);
+  box-shadow: var(--shadow);
 
   header {
     margin-bottom: 12px;
 
     h3 {
       margin: 0;
-      color: #101828;
+      color: var(--text-primary);
       font-size: 1rem;
     }
 
     p {
       margin: 4px 0 0;
       font-size: 0.85rem;
-      color: #667085;
+      color: var(--text-muted);
     }
   }
 }
@@ -34,7 +34,7 @@ th,
 td {
   text-align: left;
   padding: 10px 8px;
-  border-bottom: 1px solid #eaecf0;
+  border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 
@@ -42,20 +42,20 @@ th {
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #667085;
+  color: var(--text-muted);
 }
 
 td {
   font-size: 0.9rem;
-  color: #1d2939;
+  color: var(--text-primary);
 }
 
 .debt {
-  color: #b42318;
+  color: var(--danger);
   font-weight: 600;
 }
 
 .empty {
   margin: 8px 0 0;
-  color: #667085;
+  color: var(--text-muted);
 }

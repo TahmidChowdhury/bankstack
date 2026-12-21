@@ -6,6 +6,12 @@
 
   <div class="empty" *ngIf="!creditAccounts.length">No debt accounts yet.</div>
   <div class="chart-wrap" *ngIf="creditAccounts.length">
-    <canvas baseChart [type]="'bar'" [data]="barData" [options]="barOptions"></canvas>
+    <canvas
+      baseChart
+      [plugins]="chartPlugins"
+      [type]="'bar'"
+      [data]="barData"
+      [options]="barOptions"
+    ></canvas>
   </div>
 </section>

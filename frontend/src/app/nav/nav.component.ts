@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { ThemeService } from '../services/theme.service';
 
 @Component({
   selector: 'app-nav',
@@ -9,4 +10,13 @@ import { RouterModule } from '@angular/router';
   templateUrl: './nav.component.html',
   styleUrl: './nav.component.scss',
 })
-export class NavComponent {}
+export class NavComponent {
+  readonly theme = inject(ThemeService);
+
+  changeTheme(event: Event): void {
+    const preference = (event.target as HTMLSelectElement).value;
+    if (preference === 'system' || preference === 'light' || preference === 'dark') {
+      this.theme.setPreference(preference);
+    }
+  }
+}

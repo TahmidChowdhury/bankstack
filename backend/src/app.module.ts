@@ -1,3 +1,5 @@
+import { FinancialRecordsModule } from './financial-records/financial-records.module';
+import { HouseholdModule } from './household/household.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -27,6 +29,8 @@ import { FinancialPlanModule } from './financial-plan/financial-plan.module';
     PlannedPaymentsModule,
     InsightsModule,
     FinancialPlanModule,
+    HouseholdModule,
+    FinancialRecordsModule,
   ],
 })
 export class AppModule implements NestModule {

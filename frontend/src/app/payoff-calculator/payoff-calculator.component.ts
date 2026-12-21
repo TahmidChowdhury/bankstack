@@ -33,14 +33,18 @@ export class PayoffCalculatorComponent {
         this.loading = false;
       },
       error: (err) => {
-        this.error = 'Failed to calculate payoff strategy.';
+        this.error =
+          typeof err?.error?.message === 'string'
+            ? err.error.message
+            : 'Failed to calculate payoff strategy.';
         this.loading = false;
         console.error(err);
       },
     });
   }
 
-  formatMonths(months: number): string {
+  formatMonths(months: number | null): string {
+    if (months === null) return 'Not paid off within forecast';
     const years = Math.floor(months / 12);
     const remainingMonths = months % 12;
     if (years === 0) return `${months} months`;

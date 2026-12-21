@@ -1,5 +1,11 @@
 .main-content {
-  margin-left: 240px;
+  margin-left: 216px;
   min-height: 100vh;
-  background: #f4f6fb;
+  background: var(--bg-canvas);
+}
+@media (max-width: 800px) {
+  .main-content {
+    margin-left: 0;
+    min-height: calc(100vh - 70px);
+  }
 }

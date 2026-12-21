@@ -9,12 +9,21 @@ export const routes: Routes = [
   {
     path: 'dashboard',
     loadComponent: () =>
+      import('./household/household.component').then((m) => m.HouseholdComponent),
+  },
+  {
+    path: 'previous-dashboard',
+    loadComponent: () =>
       import('./dashboard/dashboard.component').then((m) => m.DashboardComponent),
   },
   {
+    path: 'household',
+    redirectTo: '/dashboard',
+    pathMatch: 'full',
+  },
+  {
     path: 'accounts',
-    loadComponent: () =>
-      import('./accounts/accounts.component').then((m) => m.AccountsComponent),
+    loadComponent: () => import('./accounts/accounts.component').then((m) => m.AccountsComponent),
   },
   {
     path: 'transactions',
