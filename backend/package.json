@@ -19,7 +19,11 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "seed": "prisma db seed"
+    "seed": "prisma db seed",
+    "test:household:integration": "npm run build && node test/household.integration.cjs",
+    "test:financial:integration": "npm run build && node test/financial-records.integration.cjs",
+    "test:planner:integration": "npm run build && node test/planner.integration.cjs",
+    "test:transactions:integration": "npm run build && node test/transaction-import.integration.cjs"
   },
   "prisma": {
     "seed": "ts-node --esm prisma/seed.ts"

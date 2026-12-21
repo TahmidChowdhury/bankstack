@@ -1,22 +1,22 @@
 .panel {
-  background: #ffffff;
+  background: var(--bg-surface);
   border-radius: 12px;
   padding: 16px;
-  box-shadow: 0 8px 24px rgba(20, 28, 44, 0.06);
+  box-shadow: var(--shadow);
 
   header {
     margin-bottom: 12px;
 
     h3 {
       margin: 0;
-      color: #101828;
+      color: var(--text-primary);
       font-size: 1rem;
     }
 
     p {
       margin: 4px 0 0;
       font-size: 0.85rem;
-      color: #667085;
+      color: var(--text-muted);
     }
   }
 }
@@ -27,25 +27,25 @@
 }
 
 .source {
-  border: 1px solid #eaecf0;
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px;
 
   .source-name {
     margin: 0;
     font-weight: 600;
-    color: #101828;
+    color: var(--text-primary);
   }
 
   .source-amount,
   .source-days {
     margin: 4px 0 0;
     font-size: 0.85rem;
-    color: #475467;
+    color: var(--text-secondary);
   }
 }
 
 .empty {
   margin: 8px 0 0;
-  color: #667085;
+  color: var(--text-muted);
 }

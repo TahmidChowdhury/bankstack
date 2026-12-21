@@ -1,9 +1,9 @@
 .panel {
-  background: #fff;
-  border: 1px solid #e6edf5;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
   border-radius: 16px;
   padding: 18px;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+  box-shadow: var(--shadow);
   display: grid;
   gap: 16px;
 }
@@ -16,13 +16,13 @@
 
   h3 {
     margin: 4px 0 0;
-    color: #0f1728;
+    color: var(--text-primary);
     font-size: 1.05rem;
   }
 
   p {
     margin: 6px 0 0;
-    color: #667085;
+    color: var(--text-muted);
     font-size: 0.88rem;
     max-width: 40rem;
   }
@@ -34,7 +34,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #667085;
+  color: var(--text-muted);
 }
 
 .details-toggle {
@@ -51,8 +51,8 @@
 .recommendation-card,
 .block,
 .simulation {
-  background: #f8fbff;
-  border: 1px solid #dce6f2;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
   border-radius: 14px;
 }
 
@@ -65,7 +65,7 @@
   font-size: 0.73rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #667085;
+  color: var(--text-muted);
 }
 
 .value {
@@ -73,21 +73,21 @@
   font-size: 1.25rem;
   line-height: 1.1;
   font-weight: 700;
-  color: #0f1728;
+  color: var(--text-primary);
 }
 
 .value.debt {
-  color: #b42318;
+  color: var(--danger);
 }
 
 .value.income {
-  color: #067647;
+  color: var(--success);
 }
 
 .subtext {
   margin: 6px 0 0;
   font-size: 0.82rem;
-  color: #667085;
+  color: var(--text-muted);
 }
 
 .recommendation-card {
@@ -102,14 +102,14 @@
   h4 {
     margin: 4px 0 0;
     font-size: 1.1rem;
-    color: #101828;
+    color: var(--text-primary);
   }
 }
 
 .recommendation-copy {
   margin: 8px 0 0;
   font-size: 0.92rem;
-  color: #1d2939;
+  color: var(--text-primary);
 }
 
 .recommendation-actions {
@@ -128,7 +128,7 @@
   label {
     font-size: 0.88rem;
     font-weight: 600;
-    color: #344054;
+    color: var(--text-secondary);
   }
 }
 
@@ -138,17 +138,17 @@
 
   input {
     width: 100%;
-    border: 1px solid #d0d5dd;
+    border: 1px solid var(--border-strong);
     border-radius: 10px;
     padding: 10px 12px 10px 28px;
     font-size: 0.95rem;
-    color: #101828;
-    background: #fff;
+    color: var(--text-primary);
+    background: var(--bg-surface);
 
     &:focus {
       outline: none;
-      border-color: #84adff;
-      box-shadow: 0 0 0 3px rgba(46, 144, 250, 0.12);
+      border-color: var(--accent-border);
+      box-shadow: 0 0 0 3px var(--focus-ring);
     }
   }
 }
@@ -158,7 +158,7 @@
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #667085;
+  color: var(--text-muted);
   font-size: 0.9rem;
 }
 
@@ -174,7 +174,7 @@
   h5 {
     margin: 0 0 12px;
     font-size: 0.92rem;
-    color: #101828;
+    color: var(--text-primary);
   }
 
   dl {
@@ -188,7 +188,7 @@
     justify-content: space-between;
     gap: 10px;
     font-size: 0.88rem;
-    color: #1d2939;
+    color: var(--text-primary);
   }
 
   dt,
@@ -198,7 +198,7 @@
 
   .total {
     padding-top: 8px;
-    border-top: 1px solid #e4e7ec;
+    border-top: 1px solid var(--border);
     font-weight: 700;
   }
 }
@@ -215,11 +215,11 @@
     justify-content: space-between;
     gap: 10px;
     padding: 8px 10px;
-    background: #fff;
-    border: 1px solid #e4e7ec;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
     border-radius: 10px;
     font-size: 0.82rem;
-    color: #475467;
+    color: var(--text-secondary);
   }
 }
 
@@ -229,7 +229,11 @@
   font-weight: 600;
   padding: 9px 12px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    opacity 0.15s;
 
   &:disabled {
     opacity: 0.6;
@@ -239,14 +243,14 @@
 
 .btn {
   border: none;
-  background: #1570ef;
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .btn-ghost {
-  border: 1px solid #d0d5dd;
-  background: #fff;
-  color: #344054;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
 }
 
 .simulation {
@@ -255,7 +259,7 @@
   p {
     margin: 4px 0;
     font-size: 0.86rem;
-    color: #1d2939;
+    color: var(--text-primary);
   }
 }
 
@@ -263,13 +267,13 @@
   margin-top: 10px;
   height: 8px;
   border-radius: 999px;
-  background: #e4e7ec;
+  background: var(--border);
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #1570ef, #17b26a);
+  background: linear-gradient(90deg, var(--accent), var(--success));
 }
 
 @media (max-width: 900px) {

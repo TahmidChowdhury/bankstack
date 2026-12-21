@@ -7,7 +7,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -17,47 +16,103 @@ model User {
 }
 
 model PlaidItem {
-  id          String    @id @default(cuid())
-  plaidItemId String    @unique
-  institution String
-  accessToken String
-  accounts    Account[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id           String    @id @default(cuid())
+  plaidItemId  String    @unique
+  institution  String
+  accessToken  String    // AES-256-GCM encrypted, base64-encoded
+  syncCursor   String?   // Plaid transactions/sync cursor
+  lastSyncedAt DateTime?
+  status       String    @default("ACTIVE") // ACTIVE | LOGIN_REQUIRED
+  accounts     Account[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 }
 
 model Account {
   id               String        @id @default(cuid())
   plaidItemId      String?
   plaidItem        PlaidItem?    @relation(fields: [plaidItemId], references: [id], onDelete: SetNull)
-  plaidAccountId   String        @unique
+  plaidAccountId   String?       @unique
   name             String
   type             String
   subtype          String?
   institution      String
-  currentBalance   Float
+  currentBalance   Float?
   availableBalance Float?
   creditLimit      Float?
   minimumPayment   Float?
   dueDayOfMonth    Int?
   apr              Float?
+  debtKind         String? // credit_card | student_loan | mortgage | other_loan
+  currency         String @default("USD")
+  owner            String?
+  archivedAt       DateTime?
+  studentLoanGroups StudentLoanGroup[]
+  observations     AccountObservation[]
+  ratePeriods      DebtRatePeriod[]
+  mortgageDetails  MortgageDetails[]
   transactions     Transaction[]
+  importedIdentities FinancialSourceAccount[]
   recurringExpenses RecurringExpense[]
+  plannedPayments  PlannedPayment[]
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 }
 
 model Transaction {
-  id           String   @id @default(cuid())
-  plaidTransactionId String? @unique
-  accountId    String
-  account      Account  @relation(fields: [accountId], references: [id])
-  amount       Float
-  date         DateTime
-  merchantName String?
-  category     String?
-  description  String?
-  createdAt    DateTime @default(now())
+  id                 String   @id @default(cuid())
+  plaidTransactionId String?  @unique
+  accountId          String
+  account            Account  @relation(fields: [accountId], references: [id])
+  amount             Float
+  date               DateTime
+  merchantName       String?
+  category           String?
+  description        String?
+  providerRemovedAt  DateTime?
+  classifications    TransactionClassification[]
+  pending            Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  importedSourceId   String? @unique
+  importedSource     FinancialTransactionSource? @relation(fields: [importedSourceId], references: [id], onDelete: Restrict)
+}
+
+// Explicitly approved source-to-saved identity links, separate from Plaid's namespace.
+model FinancialSourceAccount {
+  id String @id @default(cuid())
+  sourceNamespace String
+  sourceAccountId String
+  accountId String
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  sourceIdentity Json
+  importBatchId String
+  importBatch FinancialImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  recordedAt DateTime @default(now())
+  @@unique([sourceNamespace, sourceAccountId], map: "FSAccount_source_identity_key")
+}
+
+// Lossless, append-only imported rows. Native Transaction is a reviewed projection.
+model FinancialTransactionSource {
+  id String @id @default(cuid())
+  sourceNamespace String
+  sourceTransactionId String
+  sourceAccountId String
+  sourceSha256 String
+  rowHash String
+  sourceDate String
+  amount Decimal @db.Decimal(20, 2)
+  pending Boolean
+  verification String @default("user_reported")
+  transferAccountId String?
+  transferTransactionId String?
+  raw Json
+  rawUTF8 String
+  importBatchId String
+  importBatch FinancialImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  transaction Transaction?
+  recordedAt DateTime @default(now())
+  @@unique([sourceNamespace, sourceTransactionId], map: "FTSource_source_transaction_key")
+  @@index([sourceNamespace, sourceAccountId, sourceDate], map: "FTSource_account_date_idx")
 }
 
 model BalanceSnapshot {
@@ -89,4 +144,182 @@ model RecurringExpense {
   createdAt  DateTime @default(now())
 
   @@unique([name, accountId, dayOfMonth])
+}
+
+model PlannedPayment {
+  id        String   @id @default(uuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  amount    Float
+  date      DateTime
+  type      String
+  source    String?
+  strategy  String?
+  status    String   @default("PLANNED")
+  createdAt DateTime @default(now())
+}
+
+// Immutable approved household versions. Legacy account and transaction history is retained.
+model HouseholdPlanVersion {
+  id        String   @id @default(cuid())
+  plan      Json
+  createdAt DateTime @default(now())
+}
+
+// Append-only facts; fields distinguishes omitted from explicitly unknown values.
+model AccountObservation {
+  id String @id @default(cuid())
+  accountId String
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  effectiveAt DateTime
+  recordedAt DateTime @default(now())
+  source String
+  verification String // user_reported | provider_reported | bank_verified | legacy
+  fields String[]
+  balance Decimal? @db.Decimal(20, 2)
+  availableBalance Decimal? @db.Decimal(20, 2)
+  creditLimit Decimal? @db.Decimal(20, 2)
+  minimumPayment Decimal? @db.Decimal(20, 2)
+  apr Decimal? @db.Decimal(9, 6)
+  dueDayOfMonth Int?
+  dueDate DateTime?
+  importBatchId String?
+  importBatch FinancialImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  idempotencyKey String @unique
+  @@index([accountId, effectiveAt])
+}
+model DebtRatePeriod {
+  id String @id @default(cuid())
+  accountId String
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  startsAt DateTime?
+  endsAt DateTime?
+  apr Decimal? @db.Decimal(9, 6)
+  subsequentApr Decimal? @db.Decimal(9, 6)
+  applicableBalance Decimal? @db.Decimal(20, 2)
+  scope String // whole_balance | purchases | balance_transfer | cash_advance
+  deferredInterest Boolean?
+  source String
+  recordedAt DateTime @default(now())
+  @@index([accountId, startsAt])
+}
+// Versioned mortgage terms; principal lives in AccountObservation.balance.
+model MortgageDetails {
+  id String @id @default(cuid())
+  accountId String
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  effectiveAt DateTime
+  recordedAt DateTime @default(now())
+  source String
+  servicer String?
+  originalPrincipal Decimal? @db.Decimal(20, 2)
+  originalTermMonths Int?
+  totalPayment Decimal? @db.Decimal(20, 2)
+  principalInterest Decimal? @db.Decimal(20, 2)
+  taxEscrow Decimal? @db.Decimal(20, 2)
+  insuranceEscrow Decimal? @db.Decimal(20, 2)
+  pmi Decimal? @db.Decimal(20, 2)
+  autopay Boolean?
+  @@index([accountId, effectiveAt])
+}
+model FinancialImportBatch {
+  id String @id @default(cuid())
+  contentHash String @unique
+  source String
+  effectiveAt DateTime
+  status String @default("PREVIEW")
+  preview Json
+  approvedAt DateTime?
+  createdAt DateTime @default(now())
+  groupObservations StudentLoanGroupObservation[]
+  observations AccountObservation[]
+  sourceAccounts FinancialSourceAccount[]
+  transactionSources FinancialTransactionSource[]
+}
+// Append-only reviewed overlays; raw transaction amounts remain untouched.
+model TransactionClassification {
+  id String @id @default(cuid())
+  transactionId String
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  kind String // spending | transfer | debt_payment | mortgage_payment | escrow_component | renovation_funding
+  eventKey String? // shared identity for the two sides of a reviewed movement
+  projectId String?
+  source String
+  createdAt DateTime @default(now())
+  @@index([transactionId, createdAt])
+}
+
+// Servicer groups are children of one aggregate account, never separate debt totals.
+model StudentLoanGroup {
+  id String @id @default(cuid())
+  accountId String
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  servicerGroupId String
+  loanType String // subsidized | unsubsidized
+  createdAt DateTime @default(now())
+  observations StudentLoanGroupObservation[]
+  @@unique([accountId, servicerGroupId])
+}
+model StudentLoanGroupObservation {
+  id String @id @default(cuid())
+  groupId String
+  group StudentLoanGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  effectiveAt DateTime
+  recordedAt DateTime @default(now())
+  source String
+  verification String
+  fields String[]
+  balance Decimal? @db.Decimal(20, 2)
+  apr Decimal? @db.Decimal(9, 6)
+  dueDate DateTime?
+  minimumPayment Decimal? @db.Decimal(20, 2)
+  importBatchId String?
+  importBatch FinancialImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  idempotencyKey String @unique
+  @@index([groupId, effectiveAt])
+}
+
+// One billing cycle, distinct from payment attempts and external autopay enrollment.
+model PaymentOccurrence {
+  id String @id @default(cuid())
+  identityKey String @unique
+  householdRecordId String?
+  creditorAccountId String?
+  name String
+  cycleKey String
+  createdAt DateTime @default(now())
+  observations PaymentObservation[]
+  @@index([creditorAccountId, cycleKey])
+  @@index([householdRecordId, cycleKey])
+}
+
+// Append-only observations. fields distinguishes absent from explicitly unknown.
+model PaymentObservation {
+  id String @id @default(cuid())
+  occurrenceId String
+  occurrence PaymentOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  attemptKey String? // null = statement/requirement; nonnull = one payment attempt
+  fields String[]
+  statementBalance Decimal? @db.Decimal(20, 2)
+  minimumDue Decimal? @db.Decimal(20, 2)
+  dueOn DateTime? @db.Date
+  scheduledAmount Decimal? @db.Decimal(20, 2)
+  withdrawalOn DateTime? @db.Date
+  fundingAccountId String?
+  autopay Boolean?
+  autopayRule String? // enrollment rule; never establishes an occurrence's payment status
+  status String? // unknown | not_scheduled | scheduled | pending | posted | failed | canceled
+  bankDebitAmount Decimal? @db.Decimal(20, 2)
+  bankDebitOn DateTime? @db.Date
+  bankTransactionId String?
+  creditorPostedAmount Decimal? @db.Decimal(20, 2)
+  creditorPostedOn DateTime? @db.Date
+  creditorReference String?
+  pendingIncluded String? // yes | no | unknown
+  source String
+  verification String // user_reported | bank_verified (independent evidence only)
+  observedAt DateTime
+  recordedAt DateTime @default(now())
+  idempotencyKey String @unique
+  @@index([occurrenceId, observedAt])
 }

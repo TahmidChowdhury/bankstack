@@ -1,3 +1,5 @@
+import { observedSpending } from '../financial-records/financial-records.spending';
+import { forecastAccounts } from '../financial-records/financial-records.repository';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -14,62 +16,64 @@ export class InsightsService {
   async getSpendingInsights() {
     const today = this.startOfDay(new Date());
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-    const nextMonthStart = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const nextMonthStart = new Date(
+      today.getFullYear(),
+      today.getMonth() + 1,
+      1,
+    );
     const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
 
-    const [incomeSources, recurringExpenses, creditAccounts, plannedPayments, transactions] =
-      await Promise.all([
-        this.prisma.incomeSource.findMany({
-          select: { monthlyIncome: true },
-        }),
-        this.prisma.recurringExpense.findMany({
-          select: { amount: true },
-        }),
-        this.prisma.account.findMany({
-          where: { type: 'credit' },
-          select: { minimumPayment: true, currentBalance: true },
-        }),
-        this.prisma.plannedPayment.findMany({
-          where: {
-            date: {
-              gte: monthStart,
-              lt: nextMonthStart,
-            },
-            status: {
-              in: ['PLANNED', 'planned'],
-            },
+    const [
+      incomeSources,
+      recurringExpenses,
+      creditAccounts,
+      plannedPayments,
+      transactions,
+    ] = await Promise.all([
+      this.prisma.incomeSource.findMany({
+        select: { monthlyIncome: true },
+      }),
+      this.prisma.recurringExpense.findMany({
+        select: { amount: true },
+      }),
+      forecastAccounts(this.prisma, 'debt'),
+      this.prisma.plannedPayment.findMany({
+        where: {
+          date: {
+            gte: monthStart,
+            lt: nextMonthStart,
           },
-          select: { amount: true },
-        }),
-        this.prisma.transaction.findMany({
-          where: {
-            date: {
-              gte: monthStart,
-              lte: today,
-            },
-            amount: {
-              gt: 0,
-            },
+          status: {
+            in: ['PLANNED', 'planned'],
           },
-          select: {
-            amount: true,
-            category: true,
-          },
-        }),
-      ] as const);
+        },
+        select: { amount: true },
+      }),
+      observedSpending(this.prisma, monthStart, today),
+    ] as const);
 
-    const incomePlanned = incomeSources.reduce((sum, source) => sum + source.monthlyIncome, 0);
-    const recurringTotal = recurringExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+    const incomePlanned = incomeSources.reduce(
+      (sum, source) => sum + source.monthlyIncome,
+      0,
+    );
+    const recurringTotal = recurringExpenses.reduce(
+      (sum, expense) => sum + expense.amount,
+      0,
+    );
 
     const minimumPayments = creditAccounts.reduce((sum, account) => {
       if ((account.minimumPayment ?? 0) > 0) {
         return sum + (account.minimumPayment ?? 0);
       }
-      return sum + Math.max(account.currentBalance * 0.03, 0);
+      return sum + account.minimumPayment;
     }, 0);
 
-    const plannedPaymentTotal = plannedPayments.reduce((sum, payment) => sum + payment.amount, 0);
-    const fixedObligations = recurringTotal + minimumPayments + plannedPaymentTotal;
+    const plannedPaymentTotal = plannedPayments.reduce(
+      (sum, payment) => sum + payment.amount,
+      0,
+    );
+    const fixedObligations =
+      recurringTotal + minimumPayments + plannedPaymentTotal;
 
     const spentToDate = transactions.reduce((sum, txn) => sum + txn.amount, 0);
     const remainingToSpend = incomePlanned - fixedObligations - spentToDate;
@@ -86,7 +90,10 @@ export class InsightsService {
       .map(([category, amount]) => ({
         category,
         amount: Number(amount.toFixed(2)),
-        share: spentToDate > 0 ? Number(((amount / spentToDate) * 100).toFixed(1)) : 0,
+        share:
+          spentToDate > 0
+            ? Number(((amount / spentToDate) * 100).toFixed(1))
+            : 0,
       }))
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 6);

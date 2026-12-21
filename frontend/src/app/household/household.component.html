@@ -1,0 +1,1610 @@
+<div class="household" [attr.data-view]="view">
+  <header>
+    <div>
+      <span class="eyebrow">YOUR FINANCIAL WORKSPACE</span>
+      <h1>Your money & next steps</h1>
+      <p>Keep bills covered. Make a plan for your debt. Take the next step.</p>
+    </div>
+    <label class="month-picker"
+      >Planning month<input
+        type="month"
+        [(ngModel)]="month"
+        (change)="refreshSummary()"
+        [disabled]="busy"
+    /></label>
+  </header>
+  <p class="notice error" role="alert" *ngIf="error">{{ error }}</p>
+  <p class="notice success" role="status" *ngIf="message">{{ message }}</p>
+  <div class="loading-slot">
+    <app-loading-skeleton
+      animate.leave="skeleton-leave"
+      *ngIf="busy && !preview"
+      label="Loading your plan…"
+      layout="dashboard"
+    ></app-loading-skeleton>
+  </div>
+  <p class="loading-state" *ngIf="busy && preview" role="status">Updating your plan…</p>
+  <section class="card empty-state" *ngIf="!busy && !preview && error">
+    <h2>Your plan couldn’t load</h2>
+    <p class="muted">Check that the BankStack backend is running, then try again.</p>
+    <button type="button" (click)="load()">Try again</button>
+  </section>
+  <div class="loaded-content" *ngIf="preview as p" animate.enter="content-enter">
+    <nav
+      class="view-nav"
+      aria-label="Household views"
+      [style.--tab-index]="
+        view === 'overview' ? 0 : view === 'cashflow' ? 1 : view === 'details' ? 2 : 3
+      "
+    >
+      <span class="view-indicator" aria-hidden="true"></span>
+      <button
+        class="secondary view-tab"
+        [class.selected]="view === 'overview'"
+        [attr.aria-pressed]="view === 'overview'"
+        (click)="view = 'overview'"
+      >
+        Overview
+      </button>
+      <button
+        class="secondary view-tab"
+        [class.selected]="view === 'cashflow'"
+        [attr.aria-pressed]="view === 'cashflow'"
+        (click)="view = 'cashflow'"
+      >
+        Cash flow & debt
+      </button>
+      <button
+        class="secondary view-tab"
+        [class.selected]="view === 'details'"
+        [attr.aria-pressed]="view === 'details'"
+        (click)="view = 'details'"
+      >
+        Plan details
+      </button>
+      <button
+        class="secondary view-tab"
+        [class.selected]="view === 'history'"
+        [attr.aria-pressed]="view === 'history'"
+        (click)="view = 'history'"
+      >
+        History & tools
+      </button>
+    </nav>
+    <div class="view-height-shell" [appViewHeight]="view">
+      <div class="view-content">
+        <section class="notice staged" *ngIf="p.staged || dirty">
+          <strong>{{ p.staged ? 'Handoff awaiting review' : 'Unsaved draft' }}</strong>
+          <p>Review and confirm your draft before it becomes your saved plan.</p>
+          <details>
+            <summary>About this draft</summary>
+            <p>
+              Source handoff: {{ p.plan.asOf }}. Saving creates a household plan version and
+              preserves original records. Unknown values remain unknown.
+            </p>
+          </details>
+          <button (click)="review()" [disabled]="busy || !!editor || !p.plan.records.length">
+            Review changes
+          </button>
+        </section>
+        <p class="muted" *ngIf="!p.staged && !dirty && view === 'details'">
+          Saved household plan · source handoff {{ p.plan.asOf }}. Explicitly linked accounts use
+          dated account observations. Unlinked household snapshots remain independent; update their
+          facts when you have current evidence.
+        </p>
+        <app-household-planner
+          [plan]="p.plan"
+          [accounts]="p.legacy.accounts"
+          [hidden]="view !== 'overview' && view !== 'cashflow'"
+          [compact]="view === 'overview'"
+          (detailsRequested)="view = 'cashflow'"
+          (planDetailsRequested)="view = 'details'"
+          (coverageReview)="reviewCoverage($event)"
+          (observationSaved)="refreshSummary()"
+        ></app-household-planner>
+        <details *ngIf="view === 'cashflow'">
+          <summary>Next-paycheck funding details and checking buffer suggestions</summary>
+          <section
+            class="card funding-safety"
+            *ngIf="view === 'cashflow' && funding as f"
+            aria-label="Required before next paycheck"
+          >
+            <h2>Required before next paycheck</h2>
+            <button type="button" (click)="refreshSummary()">Refresh financial evidence</button>
+            <p>
+              As of {{ formatDate(f.asOf) }} ·
+              {{
+                f.nextPaycheck
+                  ? 'Through ' + formatDate(f.nextPaycheck)
+                  : 'Next paycheck not confirmed'
+              }}
+            </p>
+            <p class="notice" [class.error]="!f.complete">
+              {{ f.complete ? 'Required-payment inputs complete' : 'Incomplete funding forecast' }}.
+              This covers recorded obligations, not discretionary spending.
+            </p>
+            <p class="muted">
+              Each account stands on its own. Withdrawals on payday are reserved before the
+              projected deposit. No transfers, payments, or autopay changes are made.
+            </p>
+            <p *ngFor="let pay of f.payroll">
+              <button
+                class="payment-link"
+                (click)="editAttention(pay.recordId, 'fundingAccountId')"
+              >
+                {{ pay.name }}
+              </button>
+              · {{ formatDate(pay.date) }} · {{ fundingLabel(pay.accountId) }} · projected
+              {{ money(pay.amount) }}
+            </p>
+            <details *ngIf="f.missing.length">
+              <summary>Missing information across accounts · {{ f.missing.length }}</summary>
+              <ul>
+                <li *ngFor="let item of f.missing">{{ item }}</li>
+              </ul>
+            </details>
+            <p *ngIf="!f.accounts.length">
+              Add a bank account in Accounts to review available funds.
+            </p>
+            <article *ngFor="let account of f.accounts" class="funding-account">
+              <h3>
+                {{ account.name }}
+                <small *ngIf="account.preferred">Preferred funding account</small>
+                <small>{{ account.complete ? 'Recorded inputs complete' : 'Incomplete' }}</small>
+              </h3>
+              <dl>
+                <dt>Available balance</dt>
+                <dd>
+                  {{ money(account.availableBalance) }} ·
+                  {{
+                    account.availableOn
+                      ? 'Observed ' + formatDate(account.availableOn)
+                      : 'Observation date unknown'
+                  }}
+                </dd>
+                <dt>Known withdrawals</dt>
+                <dd>
+                  {{
+                    account.withdrawals.length
+                      ? money(account.knownPayments)
+                      : 'No dated withdrawals known in this period'
+                  }}
+                </dd>
+                <dt>Minimum checking buffer</dt>
+                <dd>
+                  {{
+                    account.subtype === 'checking'
+                      ? account.minimumBuffer === null
+                        ? 'Unset'
+                        : money(account.minimumBuffer)
+                      : 'Not a checking account'
+                  }}
+                </dd>
+                <dt>Protected budgets / reserves</dt>
+                <dd>{{ money(account.protectedReserves) }} · full entered monthly amounts</dd>
+                <dt>Total required</dt>
+                <dd>
+                  {{
+                    account.required === null
+                      ? 'Incomplete — known amounts are only a subtotal'
+                      : money(account.required)
+                  }}
+                </dd>
+              </dl>
+              <details *ngIf="account.bufferRecommendation as buffer">
+                <summary>
+                  Recommended checking buffer ·
+                  {{ buffer.suggested === null ? 'More evidence needed' : money(buffer.suggested) }}
+                </summary>
+                <p>
+                  Confidence: {{ buffer.confidence }}. This estimate is separate from required bill
+                  funding and is not available cash.
+                </p>
+                <p>
+                  History: {{ formatDate(buffer.coverage.startsOn) }} through
+                  {{ formatDate(buffer.coverage.endsOn) }} ·
+                  {{ buffer.coverage.reviewed ? 'Coverage reviewed' : 'Coverage unreviewed' }} ·
+                  {{ buffer.coverage.transactions }} transactions ·
+                  {{ buffer.coverage.excluded }} excluded · {{ buffer.coverage.periods }} calendar
+                  pay periods in the analysis window ·
+                  {{ buffer.coverage.payrollDeposits }} identifiable payroll deposits.
+                </p>
+                <dl *ngIf="buffer.breakdown as breakdown">
+                  <dt>Normal spending before payday</dt>
+                  <dd>{{ money(breakdown.normalSpending) }}</dd>
+                  <dt>Already protected in entered budgets</dt>
+                  <dd>{{ money(breakdown.alreadyProtectedBudget) }}</dd>
+                  <dt>Additional normal spending protection</dt>
+                  <dd>{{ money(breakdown.uncoveredSpending) }}</dd>
+                  <dt>Observed spending variability</dt>
+                  <dd>{{ money(breakdown.variability) }}</dd>
+                  <dt>Payroll delay stress test</dt>
+                  <dd>
+                    {{ breakdown.delayDays }} calendar days · spending
+                    {{ money(breakdown.delaySpending) }} + delayed-period bills
+                    {{ money(breakdown.delayBills) }}
+                  </dd>
+                </dl>
+                <ul>
+                  <li *ngFor="let missing of buffer.missing">{{ missing }}</li>
+                </ul>
+                <ul>
+                  <li *ngFor="let assumption of buffer.assumptions">{{ assumption }}</li>
+                </ul>
+                <button
+                  type="button"
+                  *ngIf="buffer.suggested !== null"
+                  (click)="acceptBuffer(account.accountId)"
+                >
+                  Review suggested buffer
+                </button>
+                <p>
+                  Recommendations recalculate when evidence is refreshed. An accepted or overridden
+                  buffer stays in your plan until you review a replacement.
+                </p>
+              </details>
+              <details>
+                <summary>Balance evidence</summary>
+                <dl>
+                  <dt>Evidence</dt>
+                  <dd>
+                    {{ account.balanceSource || 'No dated available-balance observation' }} ·
+                    {{ account.balanceVerification || 'Unverified' }}
+                  </dd>
+                  <dt>Ledger / current balance</dt>
+                  <dd>{{ money(account.currentBalance) }} · not substituted for available funds</dd>
+                </dl>
+              </details>
+              <p class="notice error" *ngIf="account.shortfall as shortfall">
+                Earliest known potential shortfall: {{ formatDate(shortfall.date) }} ·
+                {{ shortfall.payment }} · {{ money(shortfall.amountNeeded) }} needed in
+                {{ account.name }}. Unknown items may require more.
+              </p>
+              <p *ngIf="!account.shortfall">
+                {{
+                  account.complete
+                    ? 'No shortfall in the recorded obligations.'
+                    : 'Funding safety cannot be established.'
+                }}
+              </p>
+              <a
+                routerLink="/accounts"
+                [queryParams]="{ account: account.accountId, field: 'availableBalance' }"
+                >Review available balance in Accounts</a
+              >
+              <details *ngIf="account.missing.length">
+                <summary>Account information needed · {{ account.missing.length }}</summary>
+                <ul>
+                  <li *ngFor="let item of account.missing">{{ item }}</li>
+                </ul>
+              </details>
+              <details *ngIf="account.withdrawals.length">
+                <summary>Expected withdrawals · {{ account.withdrawals.length }}</summary>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Withdrawal</th>
+                      <th>Payment / due date</th>
+                      <th>Required payment</th>
+                      <th>Projected available balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let payment of account.withdrawals">
+                      <td>{{ payment.date }}</td>
+                      <td>
+                        <button class="payment-link" (click)="editEvent(payment.recordId)">
+                          {{ payment.name }}</button
+                        ><small>Due {{ payment.dueOn || 'date unknown' }}</small>
+                        <small *ngIf="payment.paymentIntermediary"
+                          >Via {{ payment.paymentIntermediary }}</small
+                        >
+                      </td>
+                      <td>{{ money(payment.amount) }}</td>
+                      <td>{{ money(payment.projectedBalance) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </details>
+              <details *ngIf="account.undatedWithdrawals?.length">
+                <summary>
+                  Payments awaiting withdrawal dates · {{ account.undatedWithdrawals?.length }}
+                </summary>
+                <p>
+                  Due dates do not establish withdrawal dates or autopay enrollment. These cannot
+                  yet be placed in the funding forecast.
+                </p>
+                <ul>
+                  <li *ngFor="let payment of account.undatedWithdrawals">
+                    <button
+                      class="payment-link"
+                      (click)="editAttention(payment.recordId, 'withdrawalOn')"
+                    >
+                      {{ payment.name }}
+                    </button>
+                    · {{ money(payment.amount) }} · due {{ payment.dueOn || 'unknown'
+                    }}<span *ngIf="payment.paymentIntermediary">
+                      · via {{ payment.paymentIntermediary }}</span
+                    >
+                  </li>
+                </ul>
+              </details>
+            </article>
+            <p class="muted">
+              Payment observations and settlement evidence are available in the cash-flow planner.
+              Earlier unreconciled payments stay unresolved; check them before paying again.
+            </p>
+          </section>
+        </details>
+        <ng-container *ngIf="summary as s">
+          <div [hidden]="view !== 'overview' && view !== 'details'">
+            <div class="metrics" *ngIf="view === 'details'">
+              <article>
+                <span>Projected income</span><strong>{{ money(s.income) }}</strong
+                ><small>Reliable income only; future deposits are projections.</small>
+              </article>
+              <article>
+                <span>Known payments</span><strong>{{ money(s.obligations) }}</strong
+                ><small
+                  >Bank outflows and card minimums. Unknown payment methods provisionally reserve
+                  cash.</small
+                >
+              </article>
+              <article>
+                <span>Budgets & reserves</span><strong>{{ money(s.reserves) }}</strong
+                ><small>Only amounts explicitly entered.</small>
+              </article>
+              <article>
+                <span>Before unknown costs</span
+                ><strong>{{ money(s.beforeVariableSpending) }}</strong
+                ><small>Not available-to-spend money. Missing bills and budgets still apply.</small>
+              </article>
+            </div>
+            <p class="notice" *ngIf="view === 'details'">
+              Known recurring card charges: {{ money(s.cardCharges) }}. These increase card balances
+              and are separate from bank outflows; card repayments count once. Full-statement
+              payments may exceed the minimums shown.
+            </p>
+            <section
+              class="card payment-calendar plan-motion motion-surface"
+              *ngIf="view === 'overview'"
+              aria-label="Payment calendar"
+            >
+              <div class="calendar-heading">
+                <div>
+                  <span class="eyebrow">YOUR PAYMENT SCHEDULE</span>
+                  <h2>{{ monthTitle }}</h2>
+                </div>
+                <div class="month-controls">
+                  <button
+                    class="secondary"
+                    (click)="moveMonth(-1)"
+                    [disabled]="busy"
+                    aria-label="Previous month"
+                  >
+                    ←
+                  </button>
+                  <button
+                    class="secondary"
+                    (click)="moveMonth(1)"
+                    [disabled]="busy"
+                    aria-label="Next month"
+                  >
+                    →
+                  </button>
+                </div>
+              </div>
+              <p class="muted">
+                Due dates and expected deposits for the selected month. Open any item to review it.
+              </p>
+              <div class="payment-attention">
+                <details aria-label="Manual payments">
+                  <summary>
+                    Manual payments <span class="count">{{ manualPayments.length }}</span>
+                  </summary>
+                  <ul *ngIf="manualPayments.length; else noManual">
+                    <li *ngFor="let event of manualPayments">
+                      <button class="payment-link" (click)="editEvent(event.recordId)">
+                        {{ event.date | date: 'MMM d' : 'UTC' }} · {{ event.name }}</button
+                      ><strong>{{
+                        event.amount === null ? 'Amount unknown' : money(event.amount)
+                      }}</strong>
+                    </li>
+                  </ul>
+                  <ng-template #noManual
+                    ><p>No unconfirmed manual payments listed this month.</p></ng-template
+                  >
+                </details>
+                <details aria-label="Autopay needs checking">
+                  <summary>
+                    Check autopay <span class="count">{{ unknownAutopay.length }}</span>
+                  </summary>
+                  <ul *ngIf="unknownAutopay.length; else noUnknown">
+                    <li *ngFor="let event of unknownAutopay">
+                      <button class="payment-link" (click)="editEvent(event.recordId)">
+                        {{ event.name }}</button
+                      ><span>Autopay unknown · {{ event.date | date: 'MMM d' : 'UTC' }}</span>
+                    </li>
+                  </ul>
+                  <ng-template #noUnknown
+                    ><p>No dated payments with unknown autopay.</p></ng-template
+                  >
+                </details>
+              </div>
+              <div class="schedule-controls" aria-label="Schedule view">
+                <button
+                  class="secondary"
+                  [class.selected]="scheduleView === 'list'"
+                  [attr.aria-pressed]="scheduleView === 'list'"
+                  (click)="scheduleView = 'list'"
+                >
+                  List
+                </button>
+                <button
+                  class="secondary"
+                  [class.selected]="scheduleView === 'calendar'"
+                  [attr.aria-pressed]="scheduleView === 'calendar'"
+                  (click)="scheduleView = 'calendar'"
+                >
+                  Calendar
+                </button>
+                <span class="muted">{{ s.events.length }} scheduled items</span>
+              </div>
+              <div
+                *ngIf="scheduleView === 'calendar'"
+                class="calendar-scroll"
+                tabindex="0"
+                aria-label="Monthly calendar; scroll horizontally on small screens"
+              >
+                <div class="month-grid">
+                  <div class="weekday" *ngFor="let weekday of weekdays" aria-hidden="true">
+                    {{ weekday }}
+                  </div>
+                  <div
+                    class="calendar-day"
+                    *ngFor="let cell of calendarDays"
+                    [class.empty]="!cell.date"
+                    [class.today]="cell.today"
+                  >
+                    <ng-container *ngIf="cell.date">
+                      <span class="day-number" [attr.aria-label]="cell.date"
+                        >{{ cell.day }}<small *ngIf="cell.today">Today</small></span
+                      >
+                      <button
+                        class="calendar-event plan-motion"
+                        *ngFor="let event of cell.events"
+                        (click)="editEvent(event.recordId)"
+                        [class.manual]="event.kind !== 'income' && event.autopay === false"
+                        [class.income]="event.kind === 'income'"
+                        [class.unknown]="event.kind !== 'income' && event.autopay === null"
+                      >
+                        <strong>{{ event.name }}</strong>
+                        <span>{{
+                          event.reconciliationNote
+                            ? 'Earlier cycle'
+                            : event.amount === null
+                              ? 'Amount unknown'
+                              : money(event.amount)
+                        }}</span>
+                        <small
+                          >{{ autopayLabel(event)
+                          }}{{ event.kind === 'card-charge' ? ' · Card charge' : '' }}</small
+                        >
+                        <small
+                          *ngIf="
+                            event.kind !== 'income' &&
+                            (event.reconciliationNote ||
+                              event.observedPaymentStatus ||
+                              event.paymentStatus !== 'not-confirmed')
+                          "
+                          >{{ paymentLabel(event) }}</small
+                        >
+                        <small *ngIf="event.projected">Projected date / occurrence</small>
+                      </button>
+                    </ng-container>
+                  </div>
+                </div>
+              </div>
+              <div *ngIf="!s.events.length" class="schedule-empty">
+                <h3>No scheduled items this month</h3>
+                <p class="muted">
+                  {{
+                    s.undated.length
+                      ? 'Add dates to the items below to build your schedule.'
+                      : 'Add or review income and payment dates in Plan details.'
+                  }}
+                </p>
+                <button class="secondary" type="button" (click)="view = 'details'">
+                  Open plan details
+                </button>
+              </div>
+              <section
+                class="undated-payments"
+                aria-label="Bills with unknown dates"
+                *ngIf="s.undated.length"
+              >
+                <h3>Date needed · {{ s.undated.length }}</h3>
+                <p class="muted">
+                  These items stay visible until a date is known. Known amounts are included in
+                  totals; unknown amounts are excluded.
+                </p>
+                <p *ngFor="let item of s.undated">
+                  <ng-container *ngIf="dateAttention(item.recordId) as attention">
+                    <a
+                      *ngIf="attention.accountId; else editDate"
+                      routerLink="/accounts"
+                      [queryParams]="{
+                        account: attention.accountId,
+                        field: accountField(attention.field),
+                      }"
+                      >{{ item.name }}</a
+                    >
+                    <ng-template #editDate
+                      ><button
+                        class="payment-link"
+                        (click)="editAttention(item.recordId, attention.field)"
+                      >
+                        {{ item.name }}
+                      </button></ng-template
+                    >
+                  </ng-container>
+                  · {{ item.amount === null ? 'Amount unknown' : money(item.amount) }} ·
+                  {{
+                    item.autopay === null
+                      ? 'Autopay unknown'
+                      : item.autopay
+                        ? 'Autopay'
+                        : 'Manual payment'
+                  }}
+                </p>
+              </section>
+              <div
+                class="schedule-list"
+                *ngIf="scheduleView === 'list'"
+                aria-label="Scheduled items"
+              >
+                <section class="schedule-day" *ngFor="let day of scheduleDays">
+                  <h3 class="schedule-date">
+                    <time [attr.datetime]="day.date">{{
+                      day.date | date: 'EEEE, MMM d' : 'UTC'
+                    }}</time>
+                    <span class="today-label" *ngIf="day.today">Today</span>
+                  </h3>
+                  <ul class="schedule-items">
+                    <li
+                      class="schedule-row plan-motion"
+                      *ngFor="let event of day.events"
+                      [class.income-row]="event.kind === 'income'"
+                    >
+                      <span class="schedule-icon" aria-hidden="true">{{
+                        event.kind === 'income' ? '↙' : '↗'
+                      }}</span>
+                      <div class="schedule-description">
+                        <button class="payment-link" (click)="editEvent(event.recordId)">
+                          {{ event.name }}
+                        </button>
+                        <div class="schedule-meta">
+                          <span>{{ autopayLabel(event) }}</span>
+                          <span *ngIf="event.kind === 'card-charge'">Card charge</span>
+                          <span *ngIf="event.fundingAccount"
+                            >{{ event.kind === 'income' ? 'To' : 'From' }}
+                            {{ event.fundingAccount }}</span
+                          >
+                          <span *ngIf="event.projected">Projected</span>
+                        </div>
+                        <span
+                          class="schedule-status"
+                          [class.payment-issue]="
+                            event.observedPaymentStatus === 'failed' ||
+                            event.observedPaymentStatus === 'canceled'
+                          "
+                          *ngIf="event.kind !== 'income'"
+                          >{{ paymentLabel(event) }}</span
+                        >
+                      </div>
+                      <div class="schedule-outcome">
+                        <strong
+                          class="schedule-amount"
+                          [class.amount-unknown]="
+                            event.amount === null || !!event.reconciliationNote
+                          "
+                        >
+                          {{
+                            event.reconciliationNote
+                              ? 'Earlier cycle'
+                              : event.amount === null
+                                ? 'Amount unknown'
+                                : money(event.amount)
+                          }}
+                          <small *ngIf="event.kind === 'income'">Expected deposit</small>
+                        </strong>
+                        <button
+                          class="review-payment secondary"
+                          type="button"
+                          *ngIf="event.kind === 'bill' || event.kind === 'debt'"
+                          [attr.aria-label]="
+                            'Review ' + event.name + ' payment due ' + formatDate(event.date)
+                          "
+                          (click)="reviewScheduledPayment(event)"
+                        >
+                          {{ event.reconciliationNote ? 'Review earlier cycle' : 'Review payment' }}
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+              <p class="schedule-footnote">
+                Autopay enrollment and scheduled payments do not establish settlement. Review the
+                bank withdrawal and creditor posting before paying again. Expected deposits are
+                projections.
+              </p>
+            </section>
+            <div class="columns plan-detail-cards" *ngIf="view === 'details'">
+              <section class="card plan-motion" *ngIf="mortgageRecord as r">
+                <h2>Mortgage & escrow</h2>
+                <strong class="big">{{ money(r.amount) }} <small>/ month</small></strong>
+                <details>
+                  <summary>Statement details & reconciliation</summary>
+                  <dl *ngIf="r.mortgage as m">
+                    <dt>Principal & interest</dt>
+                    <dd>{{ money(m.principalInterest) }}</dd>
+                    <dt>Property tax escrow</dt>
+                    <dd>{{ money(m.taxEscrow) }}</dd>
+                    <dt>Insurance escrow</dt>
+                    <dd>{{ money(m.insuranceEscrow) }}</dd>
+                    <dt>PMI</dt>
+                    <dd>{{ money(m.pmi) }}</dd>
+                    <dt>Current principal</dt>
+                    <dd>{{ money(r.balance) }}</dd>
+                    <dt>APR</dt>
+                    <dd>{{ r.apr === null ? 'Unknown' : r.apr + '%' }}</dd>
+                    <dt>Servicer</dt>
+                    <dd>{{ m.servicer || 'Unknown' }}</dd>
+                    <dt>Funding account</dt>
+                    <dd>{{ r.fundingAccount || 'Unknown' }}</dd>
+                    <dt>Autopay</dt>
+                    <dd>{{ m.autopay === null ? 'Unknown' : m.autopay ? 'On' : 'Off' }}</dd>
+                    <dt>Reported payment</dt>
+                    <dd>
+                      {{ m.reconciliationMonth || 'Unknown month' }} ·
+                      {{ m.reportedPaid ? 'Reported paid' : 'Unconfirmed' }}
+                    </dd>
+                    <dt>Reconciliation for {{ month }}</dt>
+                    <dd>
+                      {{
+                        s.mortgage?.reconciled
+                          ? 'Bank debit and servicer payment match'
+                          : 'Needs bank debit / servicer statement'
+                      }}
+                    </dd>
+                    <dt>Next payment interest estimate</dt>
+                    <dd>{{ money(s.mortgage?.nextInterest ?? null) }}</dd>
+                    <dt>Next payment principal estimate</dt>
+                    <dd>{{ money(s.mortgage?.nextPrincipal ?? null) }}</dd>
+                  </dl>
+                  <p class="muted">
+                    Escrow and PMI are included once. HOA is separate. Amortization uses current
+                    principal when supplied; lender postings can differ.
+                  </p>
+                  <details *ngIf="s.amortization.length">
+                    <summary>Next 12 payments · estimated amortization</summary>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Payment</th>
+                          <th>Interest</th>
+                          <th>Principal</th>
+                          <th>Remaining</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let row of s.amortization">
+                          <td>{{ row.payment }}</td>
+                          <td>{{ money(row.interest) }}</td>
+                          <td>{{ money(row.principal) }}</td>
+                          <td>{{ money(row.remaining) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </details>
+                </details>
+                <button (click)="editEvent(r.id)" [disabled]="busy">
+                  Reconcile / edit mortgage
+                </button>
+              </section>
+              <section class="card plan-motion">
+                <h2>Balance snapshots</h2>
+                <dl>
+                  <dt>Known checking & savings</dt>
+                  <dd>{{ money(s.knownCash) }}</dd>
+                  <dt>Known revolving card debt</dt>
+                  <dd>{{ money(s.knownCardDebt) }}</dd>
+                </dl>
+                <p>
+                  These totals use recorded balances. Check each balance’s source date in Plan
+                  details or Accounts. Unknown balances, retirement assets, and unlinked accounts
+                  are excluded.
+                </p>
+                <p class="muted">
+                  Mortgage and student-loan principals are separate from card debt. A complete net
+                  worth is unavailable.
+                </p>
+                <h3>Needs attention</h3>
+                <details>
+                  <summary>{{ s.missing.length }} incomplete items</summary>
+                  <ul>
+                    <li *ngFor="let item of s.attention">
+                      <a
+                        *ngIf="item.accountId; else householdAttention"
+                        routerLink="/accounts"
+                        [queryParams]="{ account: item.accountId, field: accountField(item.field) }"
+                        >{{ item.label }}</a
+                      >
+                      <ng-template #householdAttention
+                        ><button
+                          class="payment-link"
+                          (click)="editAttention(item.recordId, item.field)"
+                        >
+                          {{ item.label }}
+                        </button></ng-template
+                      >
+                    </li>
+                    <li *ngFor="let item of otherMissing">{{ item }}</li>
+                  </ul>
+                </details>
+              </section>
+            </div>
+            <details class="card allocation plan-motion" *ngIf="view === 'details'">
+              <summary>Household allocation</summary>
+              <p class="muted">
+                Owners identify responsibility; shared bills are not split until you enter the
+                agreed allocation. Record each spouse's household contribution or full income once.
+              </p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Owner</th>
+                    <th>Income / contribution</th>
+                    <th>Obligations</th>
+                    <th>Budgets / reserves</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let a of s.allocations">
+                    <td>{{ a.owner }}</td>
+                    <td>{{ money(a.income) }}</td>
+                    <td>{{ money(a.obligations) }}</td>
+                    <td>{{ money(a.reserves) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </details>
+          </div>
+        </ng-container>
+
+        <section
+          class="card plan-motion"
+          *ngIf="view === 'details' && summary?.commitments?.length"
+        >
+          <h2>Outstanding one-time commitments</h2>
+          <p class="muted">
+            Known amounts with unconfirmed payment dates. These are separate from monthly bills and
+            are not yet assigned to a month's cash-flow total.
+          </p>
+          <p *ngFor="let item of summary!.commitments">
+            <strong>{{ item.name }}</strong> · {{ money(item.amount) }} · due date unknown
+          </p>
+        </section>
+
+        <section class="card editor" *ngIf="editor as r">
+          <h2>Edit {{ r.name || 'new record' }}</h2>
+          <p>
+            Blank amounts and dates mean unknown. Changes stay in your draft until reviewed and
+            confirmed.
+          </p>
+          <div class="form-grid">
+            <label [class.field-highlight]="highlightedField === 'name'"
+              >Name<input data-field="name" [(ngModel)]="r.name"
+            /></label>
+            <label
+              [class.field-highlight]="highlightedField === 'balance'"
+              *ngIf="r.kind === 'cash' || r.kind === 'debt'"
+              >Outstanding / saved balance ($)<input
+                data-field="balance"
+                type="number"
+                min="0"
+                step="0.01"
+                [(ngModel)]="r.balance"
+            /></label>
+            <label [class.field-highlight]="highlightedField === 'apr'" *ngIf="r.kind === 'debt'"
+              >APR (%)<input
+                data-field="apr"
+                type="number"
+                min="0"
+                max="100"
+                step="0.001"
+                [(ngModel)]="r.apr"
+            /></label>
+            <label [class.field-highlight]="highlightedField === 'amount'" *ngIf="r.kind !== 'cash'"
+              >{{
+                r.kind === 'budget' || r.kind === 'project'
+                  ? 'Monthly budget / reserve ($)'
+                  : r.kind === 'debt' && !r.mortgage
+                    ? 'Minimum payment ($)'
+                    : 'Amount ($)'
+              }}<input data-field="amount" type="number" min="0" step="0.01" [(ngModel)]="r.amount"
+            /></label>
+            <label
+              [class.field-highlight]="highlightedField === 'frequency'"
+              *ngIf="r.kind === 'bill' || r.kind === 'income' || r.kind === 'receivable'"
+              >Frequency<select data-field="frequency" [(ngModel)]="r.frequency">
+                <option value="monthly">Monthly</option>
+                <option value="semimonthly">Semimonthly (twice a month)</option>
+                <option value="weekly">Weekly</option>
+                <option value="biweekly">Biweekly (every two weeks)</option>
+                <option value="semiannual">Semiannual</option>
+                <option value="irregular">Irregular deposits</option>
+                <option value="annual">Annual</option>
+                <option value="once">One-time</option>
+                <option value="unknown">Unknown</option>
+              </select></label
+            >
+            <label *ngIf="r.frequency === 'weekly' || r.frequency === 'biweekly'"
+              >Schedule anchor date<input type="date" [(ngModel)]="r.anchorOn"
+            /></label>
+            <label *ngIf="r.kind === 'income'"
+              >Expected payroll delay (calendar days)<input
+                type="number"
+                min="0"
+                max="30"
+                [(ngModel)]="r.payrollDelayDays"
+            /></label>
+            <label
+              >Source date for changed payment or schedule facts<input
+                type="date"
+                [(ngModel)]="changeSourceOn"
+              /><small
+                >Leave unknown unless you have dated evidence. This does not change the balance
+                source date.</small
+              ></label
+            >
+            <button
+              type="button"
+              *ngIf="r.kind === 'bill' || r.kind === 'debt'"
+              (click)="paymentEvidence(r)"
+            >
+              Review payment observations
+            </button>
+            <ng-container *ngIf="r.kind === 'transfer'"
+              ><label>Withdrawal date<input type="date" [(ngModel)]="r.withdrawalOn" /></label
+              ><label>Arrival date<input type="date" [(ngModel)]="r.arrivalOn" /></label
+              ><label
+                >Receiving account<select [(ngModel)]="r.destinationAccountId">
+                  <option [ngValue]="null">Unknown</option>
+                  <option *ngFor="let a of fundingChoices(r)" [value]="a.id">{{ a.name }}</option>
+                </select></label
+              ></ng-container
+            >
+            <section *ngIf="r.kind === 'income' && r.frequency === 'irregular'">
+              <h3>Expected deposits</h3>
+              <button type="button" (click)="addDeposit()">Add expected deposit</button>
+              <div class="form-grid" *ngFor="let deposit of r.expectedDeposits; let i = index">
+                <label>Date<input type="date" [(ngModel)]="deposit.date" /></label
+                ><label
+                  >Amount ($)<input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    [(ngModel)]="deposit.amount" /></label
+                ><label
+                  >Deposit account<select [(ngModel)]="deposit.fundingAccountId">
+                    <option [ngValue]="null">Unknown</option>
+                    <option *ngFor="let a of fundingChoices(r)" [value]="a.id">{{ a.name }}</option>
+                  </select></label
+                ><label
+                  >Evidence date<input
+                    type="date"
+                    [(ngModel)]="deposit.evidence.observedOn" /></label
+                ><label
+                  >Review status<select [(ngModel)]="deposit.evidence.status">
+                    <option value="unknown">Unknown</option>
+                    <option value="confirmed">Confirmed expected deposit</option>
+                    <option value="estimate">Estimated</option>
+                  </select></label
+                ><button type="button" (click)="r.expectedDeposits?.splice(i, 1)">
+                  Remove from draft
+                </button>
+              </div>
+            </section>
+            <label
+              [class.field-highlight]="highlightedField === 'day'"
+              *ngIf="(r.kind === 'bill' || r.kind === 'debt' || r.kind === 'income' || r.kind === 'receivable') &amp;&amp; r.frequency === 'monthly' &amp;&amp; !r.dueOn"
+              >Due day (1–31)<input
+                data-field="day"
+                type="number"
+                min="1"
+                max="31"
+                [(ngModel)]="r.day"
+            /></label>
+            <label [class.field-highlight]="highlightedField === 'dueOn'" *ngIf="!!r.dueOn"
+              >Exact next due date<input
+                data-field="dueOn"
+                type="date"
+                [(ngModel)]="r.dueOn"
+              /><small
+                >Only this occurrence is scheduled. Leave blank to use recurring due days.</small
+              ></label
+            >
+            <label
+              [class.field-highlight]="highlightedField === 'payDays'"
+              *ngIf="r.frequency === 'semimonthly'"
+              >Pay day 1<input
+                data-field="payDays"
+                type="number"
+                min="1"
+                max="31"
+                [ngModel]="payDay(0)"
+                (ngModelChange)="setPayDay(0, $event)"
+            /></label>
+            <label
+              [class.field-highlight]="highlightedField === 'payDays'"
+              *ngIf="r.frequency === 'semimonthly'"
+              >Pay day 2 (31 = month end)<input
+                data-field="payDays"
+                type="number"
+                min="1"
+                max="31"
+                [ngModel]="payDay(1)"
+                (ngModelChange)="setPayDay(1, $event)"
+            /></label>
+            <label
+              [class.field-highlight]="highlightedField === 'occurrenceOn'"
+              *ngIf="
+                r.frequency === 'once' || r.frequency === 'annual' || r.frequency === 'semiannual'
+              "
+              >One-time / annual occurrence date<input
+                data-field="occurrenceOn"
+                type="date"
+                [(ngModel)]="r.occurrenceOn"
+            /></label>
+            <label
+              [class.field-highlight]="highlightedField === 'fundingAccount'"
+              *ngIf="r.kind === 'bill'"
+              >Payment account (nickname)<input
+                data-field="fundingAccount"
+                [(ngModel)]="r.fundingAccount"
+            /></label>
+            <label
+              *ngIf="
+                ['income', 'bill', 'debt', 'cash', 'project', 'budget', 'transfer'].includes(r.kind)
+              "
+              [class.field-highlight]="highlightedField === 'fundingAccountId'"
+              >{{
+                r.kind === 'income'
+                  ? 'Payroll deposit account'
+                  : r.kind === 'cash'
+                    ? 'Bank account for funding settings'
+                    : 'Funding account'
+              }}
+              <select data-field="fundingAccountId" [(ngModel)]="r.fundingAccountId">
+                <option [ngValue]="null">Unknown / not linked</option>
+                <option *ngFor="let account of fundingChoices(r)" [ngValue]="account.id">
+                  {{ account.name }}
+                </option>
+              </select>
+              <small
+                >Explicit link only. Nicknames do not connect accounts or change bank
+                settings.</small
+              >
+            </label>
+            <label
+              *ngIf="r.kind === 'bill' || r.kind === 'debt'"
+              [class.field-highlight]="highlightedField === 'withdrawalOn'"
+              >Exact next withdrawal date<input
+                data-field="withdrawalOn"
+                type="date"
+                [(ngModel)]="r.withdrawalOn"
+              /><small>Separate from the creditor due date. Applies once.</small></label
+            >
+            <label
+              *ngIf="
+                (r.kind === 'bill' || r.kind === 'debt') &&
+                r.frequency === 'monthly' &&
+                !r.withdrawalOn &&
+                !r.dueOn
+              "
+              >Recurring withdrawal day<input
+                data-field="withdrawalDay"
+                type="number"
+                min="1"
+                max="31"
+                [(ngModel)]="r.withdrawalDay"
+              /><small>Enter only a known withdrawal schedule; 31 means month end.</small></label
+            >
+            <label *ngIf="r.kind === 'cash'"
+              >Minimum checking buffer ($)<input
+                data-field="minimumBuffer"
+                type="number"
+                min="0"
+                step="0.01"
+                [(ngModel)]="r.minimumBuffer"
+              /><small
+                >Accept a history-based recommendation when available, or override it here. This is
+                reserved protection, not available cash.</small
+              ></label
+            >
+            <label *ngIf="r.kind === 'cash'"
+              ><input type="checkbox" [(ngModel)]="r.preferredFundingAccount" />Preferred funding
+              account (does not replace other payment links)</label
+            >
+            <label *ngIf="r.kind === 'debt' || r.kind === 'bill'"
+              >Payment intermediary<input
+                [(ngModel)]="r.paymentIntermediary"
+                placeholder="For example, a housing payment platform"
+              /><small
+                >The withdrawal still belongs to the selected bank funding account.</small
+              ></label
+            >
+          </div>
+          <details class="editor-section">
+            <summary>Advanced options</summary>
+            <div class="form-grid" *ngIf="r.kind === 'cash'">
+              <label
+                >Reviewed transaction history starts<input
+                  type="date"
+                  [(ngModel)]="r.spendingHistoryStartsOn"
+                  (ngModelChange)="r.spendingHistoryReviewed = false"
+              /></label>
+              <label *ngIf="r.kind === 'cash'"
+                >Planner protected cash buffer ($)<input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="r.protectedCashBuffer"
+                /><small
+                  >Protect cash in checking or savings. When entered, this is the planner's chosen
+                  buffer. Leave unset to retain the existing checking buffer.</small
+                ></label
+              >
+              <label
+                >Reviewed transaction history ends<input
+                  type="date"
+                  [(ngModel)]="r.spendingHistoryEndsOn"
+                  (ngModelChange)="r.spendingHistoryReviewed = false"
+              /></label>
+              <label
+                ><input type="checkbox" [(ngModel)]="r.spendingHistoryReviewed" />I reviewed
+                complete transaction coverage and classifications for this bank account over these
+                dates.</label
+              >
+              <p>
+                Use statement/export coverage, not the first and last transaction dates. Missing
+                records must be resolved before confirming coverage.
+              </p>
+            </div>
+            <div class="form-grid">
+              <label *ngIf="r.kind === 'debt'"
+                >Creditor account observations<select
+                  data-field="accountId"
+                  [(ngModel)]="r.accountId"
+                >
+                  <option [ngValue]="null">Independent household snapshot</option>
+                  <option *ngFor="let account of creditorChoices()" [ngValue]="account.id">
+                    {{ account.name }}
+                  </option></select
+                ><small
+                  >Optional explicit match. Review before confirming: linked account observations
+                  supply payment terms and balances. This is separate from the bank funding account
+                  and does not import records.</small
+                ></label
+              >
+              <label
+                [class.field-highlight]="highlightedField === 'frequency'"
+                *ngIf="r.kind !== 'bill' &amp;&amp; r.kind !== 'income' &amp;&amp; r.kind !== 'receivable'"
+                >Frequency<select data-field="frequency" [(ngModel)]="r.frequency">
+                  <option value="monthly">Monthly</option>
+                  <option value="semimonthly">Semimonthly (twice a month)</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="biweekly">Biweekly (every two weeks)</option>
+                  <option value="semiannual">Semiannual</option>
+                  <option value="irregular">Irregular deposits</option>
+                  <option value="annual">Annual</option>
+                  <option value="once">One-time</option>
+                  <option value="unknown">Unknown</option>
+                </select></label
+              ><label [class.field-highlight]="highlightedField === 'dueOn'" *ngIf="!r.dueOn"
+                >Exact next due date<input
+                  data-field="dueOn"
+                  type="date"
+                  [(ngModel)]="r.dueOn"
+                /><small
+                  >Only this occurrence is scheduled. Leave blank to use recurring due days.</small
+                ></label
+              ><label
+                [class.field-highlight]="highlightedField === 'fundingAccount'"
+                *ngIf="r.kind === 'debt'"
+                >Payment account (nickname)<input
+                  data-field="fundingAccount"
+                  [(ngModel)]="r.fundingAccount"
+              /></label>
+              <label>Owner / contributor<input [(ngModel)]="r.owner" /></label>
+              <label>Category<input [(ngModel)]="r.category" /></label>
+              <label
+                >Reserve target ($)<input type="number" min="0" step="0.01" [(ngModel)]="r.target"
+              /></label>
+              <label
+                >Payment method<select [(ngModel)]="r.paymentMethod">
+                  <option value="unknown">Unknown</option>
+                  <option value="bank">Bank / direct cash</option>
+                  <option value="card">Credit card charge</option>
+                </select></label
+              >
+              <label
+                >Autopay<select [(ngModel)]="r.autopay">
+                  <option [ngValue]="null">Unknown</option>
+                  <option [ngValue]="true">On</option>
+                  <option [ngValue]="false">Off</option>
+                </select></label
+              >
+              <label class="check wide"
+                ><input type="checkbox" [(ngModel)]="r.includeInForecast" />Include known payment
+                amounts in projections</label
+              ><label *ngIf="r.kind !== 'cash' &amp;&amp; r.kind !== 'debt'"
+                >Saved balance ($)<input type="number" min="0" step="0.01" [(ngModel)]="r.balance"
+              /></label>
+              <label *ngIf="r.kind === 'cash'"
+                >Amount ($)<input type="number" min="0" step="0.01" [(ngModel)]="r.amount"
+              /></label>
+              <label *ngIf="r.kind !== 'debt'"
+                >APR (%)<input type="number" min="0" max="100" step="0.001" [(ngModel)]="r.apr"
+              /></label>
+              <label *ngIf="r.kind !== 'bill' &amp;&amp; r.kind !== 'debt'"
+                >Payment account<input [(ngModel)]="r.fundingAccount"
+              /></label>
+            </div>
+          </details>
+          <details class="editor-section" *ngIf="r.kind === 'bill' || r.kind === 'debt'">
+            <summary>Prepaid months</summary>
+            <p>
+              Record the dates already covered by a historical payment. This preserves that payment
+              and excludes only the reviewed dates from new obligations.
+            </p>
+            <div class="form-grid" *ngFor="let c of r.prepaidCoverage; let i = index">
+              <label
+                >Historical payment<select [(ngModel)]="c.sourceRecordId">
+                  <option value="">Choose payment</option>
+                  <option *ngFor="let source of prepaymentSources" [value]="source.id">
+                    {{ source.name }}
+                  </option>
+                </select></label
+              >
+              <label
+                >Coverage starts<input
+                  type="date"
+                  [(ngModel)]="c.startsOn"
+                  (ngModelChange)="c.evidence.status = 'unknown'"
+              /></label>
+              <label
+                >Coverage ends<input
+                  type="date"
+                  [(ngModel)]="c.endsOn"
+                  (ngModelChange)="c.evidence.status = 'unknown'"
+              /></label>
+              <label>Source date<input type="date" [(ngModel)]="c.evidence.observedOn" /></label>
+              <label>Source<input [(ngModel)]="c.evidence.source" /></label>
+              <label
+                >Coverage verification<select [(ngModel)]="c.evidence.status">
+                  <option value="unknown">Needs review</option>
+                  <option value="confirmed">Confirmed by source</option>
+                </select></label
+              >
+              <button type="button" (click)="r.prepaidCoverage?.splice(i, 1)">
+                Remove coverage from draft
+              </button>
+            </div>
+            <button type="button" (click)="addPrepaidCoverage()">Add prepaid coverage</button>
+          </details>
+          <details class="editor-section">
+            <summary>Source &amp; verification</summary>
+            <p>
+              Source dates describe the financial information. Editing today does not make an older
+              balance current.
+            </p>
+            <div class="form-grid">
+              <label [class.field-highlight]="highlightedField === 'status'"
+                >Source verification<select data-field="status" [(ngModel)]="r.evidence.status">
+                  <option value="confirmed">Confirmed source</option>
+                  <option value="outdated">Potentially outdated</option>
+                  <option value="estimate">Estimate</option>
+                  <option value="unknown">Unknown</option>
+                </select></label
+              >
+              <label [class.field-highlight]="highlightedField === 'observedOn'"
+                >Source / statement date<input
+                  data-field="observedOn"
+                  type="date"
+                  [(ngModel)]="r.evidence.observedOn"
+              /></label>
+              <label [class.field-highlight]="highlightedField === 'source'" class="wide"
+                >Source<input data-field="source" [(ngModel)]="r.evidence.source"
+              /></label>
+              <label [class.field-highlight]="highlightedField === 'notes'" class="wide"
+                >Notes<textarea
+                  data-field="notes"
+                  rows="3"
+                  [(ngModel)]="r.evidence.notes"
+                ></textarea></label
+              ><label *ngIf="r.kind === 'cash' || r.kind === 'debt'"
+                >Balance as of<input
+                  type="date"
+                  [ngModel]="balanceDate(r)"
+                  (ngModelChange)="setBalanceDate($event)"
+              /></label>
+            </div>
+          </details>
+          <details class="editor-section">
+            <summary>History &amp; effective dates</summary>
+            <div class="form-grid">
+              <label [class.field-highlight]="highlightedField === 'startsOn'"
+                >Effective from<input data-field="startsOn" type="date" [(ngModel)]="r.startsOn"
+              /></label>
+              <label [class.field-highlight]="highlightedField === 'endsOn'"
+                >Ends on<input data-field="endsOn" type="date" [(ngModel)]="r.endsOn"
+              /></label>
+              <label [class.field-highlight]="highlightedField === 'promoEndsOn'"
+                >Promo expiry<input
+                  data-field="promoEndsOn"
+                  type="date"
+                  [(ngModel)]="r.promoEndsOn"
+              /></label>
+            </div>
+          </details>
+          <details class="editor-section" *ngIf="r.mortgage as m">
+            <summary>Mortgage statement & payment reconciliation</summary>
+            <div class="form-grid">
+              <label
+                >Original principal ($)<input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="m.originalPrincipal"
+              /></label>
+              <label
+                >Original term (months)<input
+                  type="number"
+                  min="1"
+                  [(ngModel)]="m.originalTermMonths"
+              /></label>
+              <label
+                >Principal & interest ($)<input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="m.principalInterest"
+              /></label>
+              <label
+                >Tax escrow ($)<input type="number" min="0" step="0.01" [(ngModel)]="m.taxEscrow"
+              /></label>
+              <label
+                >Insurance escrow ($)<input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="m.insuranceEscrow"
+              /></label>
+              <label>PMI ($)<input type="number" min="0" step="0.01" [(ngModel)]="m.pmi" /></label>
+              <label>Servicer<input [(ngModel)]="m.servicer" /></label>
+              <label
+                >Mortgage autopay<select [(ngModel)]="m.autopay">
+                  <option [ngValue]="null">Unknown</option>
+                  <option [ngValue]="true">On</option>
+                  <option [ngValue]="false">Off</option>
+                </select></label
+              >
+              <label
+                >Reconciliation month<input type="month" [(ngModel)]="m.reconciliationMonth"
+              /></label>
+              <label
+                >Reported paid<select [(ngModel)]="m.reportedPaid">
+                  <option [ngValue]="null">Unknown</option>
+                  <option [ngValue]="true">Yes</option>
+                  <option [ngValue]="false">No</option>
+                </select></label
+              >
+              <label
+                >Verified bank debit ($)<input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="m.bankDebit"
+              /></label>
+              <label
+                >Servicer posted payment ($)<input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="m.servicerPayment"
+              /></label>
+            </div>
+          </details>
+          <div class="actions">
+            <button (click)="saveEdit()" [disabled]="busy">Save draft</button
+            ><button class="secondary" (click)="cancelEdit()" [disabled]="busy">Cancel</button>
+          </div>
+        </section>
+
+        <div [hidden]="view !== 'details'">
+          <div class="section-intro">
+            <h2>Your plan details</h2>
+            <p class="muted">
+              Open a category to update facts. Edits stay in your draft until reviewed and
+              confirmed.
+            </p>
+          </div>
+          <details class="card record-group plan-motion" *ngFor="let group of groups">
+            <summary>
+              {{ group.label }} <span class="count">{{ records(group.kinds).length }}</span>
+            </summary>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Item / owner</th>
+                    <th>Payment / budget</th>
+                    <th>Balance / target</th>
+                    <th>Timing</th>
+                    <th>Source</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let r of records(group.kinds)">
+                    <td>
+                      <a
+                        *ngIf="r.accountId"
+                        routerLink="/accounts"
+                        [queryParams]="{ account: r.accountId }"
+                        >View linked account</a
+                      >
+                      <small *ngIf="r.accountId"
+                        >Saved plan snapshot; open Accounts for current observations.</small
+                      >
+                      <strong>{{ r.name }}</strong
+                      ><small>{{ r.owner }} · {{ r.category }}</small>
+                      <details>
+                        <summary>Evidence & notes</summary>
+                        <p>{{ r.evidence.source }}</p>
+                        <p>{{ r.evidence.notes }}</p>
+                        <p *ngFor="let field of r.fieldEvidence | keyvalue">
+                          {{ field.key }}: {{ field.value.status }} ·
+                          {{ field.value.observedOn || 'Date unknown' }} · {{ field.value.notes }}
+                        </p>
+                        <p *ngIf="r.fundingAccount">Paid from {{ r.fundingAccount }}</p>
+                        <p *ngIf="r.promoEndsOn">Promo ends {{ r.promoEndsOn }}</p>
+                      </details>
+                    </td>
+                    <td>
+                      {{ money(r.amount)
+                      }}<small
+                        >{{ r.paymentMethod }} · {{ r.frequency }} ·
+                        {{ r.includeInForecast ? 'Included when active' : 'Excluded' }}</small
+                      >
+                    </td>
+                    <td>
+                      {{ money(r.balance)
+                      }}<small *ngIf="r.kind === 'project'">Target {{ money(r.target) }}</small
+                      ><small *ngIf="r.kind === 'debt'"
+                        >APR {{ r.apr === null ? 'unknown' : r.apr + '%' }}</small
+                      >
+                    </td>
+                    <td>
+                      {{ r.day === null ? 'Day unknown' : 'Day ' + r.day
+                      }}<small *ngIf="r.startsOn">From {{ r.startsOn }}</small
+                      ><small *ngIf="r.endsOn">Ended {{ r.endsOn }}</small
+                      ><small *ngIf="r.occurrenceOn">Occurrence {{ r.occurrenceOn }}</small
+                      ><small *ngIf="r.payDays.length">Pay days {{ r.payDays.join(', ') }}</small>
+                    </td>
+                    <td>
+                      <span class="badge">{{ r.evidence.status }}</span
+                      ><small *ngIf="r.kind === 'cash' || r.kind === 'debt'">{{
+                        balanceDate(r)
+                          ? 'Balance as of ' + formatDate(balanceDate(r))
+                          : 'Balance date unknown'
+                      }}</small>
+                      <small *ngIf="r.fieldEvidence['balance']?.updatedOn"
+                        >Manually updated
+                        {{ formatDate(r.fieldEvidence['balance'].updatedOn) }}</small
+                      >
+                      <small *ngIf="r.fieldEvidence['balance']?.retrievedOn"
+                        >Last retrieved
+                        {{ formatDate(r.fieldEvidence['balance'].retrievedOn) }}</small
+                      >
+                    </td>
+                    <td>
+                      <button class="secondary" (click)="edit(r)" [disabled]="busy">Edit</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <div class="actions">
+            <button class="secondary" (click)="add('bill')" [disabled]="busy">Add bill</button
+            ><button class="secondary" (click)="add('income')" [disabled]="busy">
+              Add contribution / income</button
+            ><button class="secondary" (click)="add('debt')" [disabled]="busy">Add debt</button
+            ><button class="secondary" (click)="add('cash')" [disabled]="busy">
+              Add cash account</button
+            ><button class="secondary" (click)="add('project')" [disabled]="busy">
+              Add reserve</button
+            ><button class="secondary" (click)="add('budget')" [disabled]="busy">Add budget</button>
+            <button class="secondary" (click)="add('transfer')" [disabled]="busy">
+              Add transfer scenario
+            </button>
+          </div>
+
+          <section class="card plan-motion">
+            <h2>Everyday spending baseline</h2>
+            <p>
+              Review observed posted purchases from the 90 days ending {{ p.plan.asOf }}. Coverage
+              and classifications need verification. Transfers, card repayments, housing mechanisms,
+              known subscriptions and refunds are excluded; home-improvement purchases are separate.
+              Estimates show gross purchases divided by three, and never fill your budgets
+              automatically.
+            </p>
+            <button class="secondary" (click)="reviewSpending()" [disabled]="busy">
+              Review 90-day spending</button
+            ><ng-container *ngIf="spending as b"
+              ><p>
+                {{ b.observedTransactions }} observed transactions ·
+                {{ b.excludedTransactions }} excluded · {{ b.startsOn }} through {{ b.endsOn }}
+              </p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th>Purchases</th>
+                    <th>90-day total</th>
+                    <th>Monthly estimate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let c of b.categories">
+                    <td>
+                      {{ c.category
+                      }}<small *ngIf="c.project"
+                        >Project costs; keep separate from routine budgets</small
+                      >
+                    </td>
+                    <td>{{ c.transactions }}</td>
+                    <td>{{ money(c.total90Days) }}</td>
+                    <td>{{ money(c.monthlyEstimate) }}</td>
+                  </tr>
+                  <tr *ngIf="!b.categories.length">
+                    <td colspan="4">
+                      No eligible purchases found. Leave budgets unknown until you have sufficient
+                      history.
+                    </td>
+                  </tr>
+                </tbody>
+              </table></ng-container
+            >
+          </section>
+        </div>
+        <section class="card review-panel" *ngIf="reviewed">
+          <h2>Review changes</h2>
+          <p>
+            {{ p.diff.length }} changes compared with the last approved household version. On first
+            import, all household records are new.
+          </p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Record / field</th>
+                  <th>Before</th>
+                  <th>After</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let change of p.diff">
+                  <td>
+                    {{ change.name }}<small>{{ change.field }}</small>
+                  </td>
+                  <td>{{ describe(change.before) }}</td>
+                  <td>{{ describe(change.after) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <label class="check"
+            ><input type="checkbox" [(ngModel)]="confirmed" />I reviewed these changes and confirm
+            saving this household plan.</label
+          >
+          <button (click)="approve()" [disabled]="busy || !confirmed || !p.diff.length || !!editor">
+            Confirm & save household plan
+          </button>
+        </section>
+        <div class="history-tools" [hidden]="view !== 'history'">
+          <div class="section-intro">
+            <h2>History & tools</h2>
+            <p class="muted">Saved versions, original records and advanced planning tools.</p>
+          </div>
+          <section aria-label="Saved history and comparison">
+            <details class="card plan-motion">
+              <summary>Original Bankstack records retained for comparison</summary>
+              <p>
+                These are the existing records, independent of the homeowner draft. No account
+                matching or overwriting is automatic.
+              </p>
+              <h3>Income</h3>
+              <pre>{{ p.legacy.income | json }}</pre>
+              <h3>Bills</h3>
+              <pre>{{ p.legacy.bills | json }}</pre>
+              <h3>Accounts</h3>
+              <pre>{{ p.legacy.accounts | json }}</pre>
+            </details>
+            <details class="card plan-motion">
+              <summary>Saved household versions</summary>
+              <p>
+                Loading a version creates a draft; restoration also requires review and
+                confirmation.
+              </p>
+              <p class="muted" *ngIf="!p.history.length">
+                No saved household versions yet. Versions appear after a draft is reviewed and
+                confirmed.
+              </p>
+              <div class="history version-card plan-motion" *ngFor="let version of p.history">
+                <span>{{ version.createdAt | date: 'medium' }}</span
+                ><button class="secondary" (click)="restoreDraft(version.id)" [disabled]="busy">
+                  Load as draft
+                </button>
+              </div>
+            </details>
+          </section>
+          <h3>Advanced tools</h3>
+          <p class="muted">Optional views for exploring your records and scenarios.</p>
+          <nav class="tool-card-grid" aria-label="Advanced tools">
+            <a class="tool-card plan-motion card-detail-action" routerLink="/accounts">
+              <strong>Original accounts</strong>
+              <span class="tool-description">Review saved account facts and source dates.</span>
+              <span class="tool-open"
+                >Open tool <span class="detail-arrow" aria-hidden="true">↗</span></span
+              >
+            </a>
+            <a class="tool-card plan-motion card-detail-action" routerLink="/previous-dashboard">
+              <strong>Previous dashboard</strong>
+              <span class="tool-description">Explore forecasts based on original records.</span>
+              <span class="tool-open"
+                >Open tool <span class="detail-arrow" aria-hidden="true">↗</span></span
+              >
+            </a>
+            <a class="tool-card plan-motion card-detail-action" routerLink="/transactions">
+              <strong>Transactions</strong>
+              <span class="tool-description">Browse recorded transaction history.</span>
+              <span class="tool-open"
+                >Open tool <span class="detail-arrow" aria-hidden="true">↗</span></span
+              >
+            </a>
+            <a class="tool-card plan-motion card-detail-action" routerLink="/debt-plan">
+              <strong>Previous debt simulation</strong>
+              <span class="tool-description">Compare debt strategies using original records.</span>
+              <span class="tool-open"
+                >Open tool <span class="detail-arrow" aria-hidden="true">↗</span></span
+              >
+            </a>
+            <a class="tool-card plan-motion card-detail-action" routerLink="/payoff-calculator">
+              <strong>Payoff calculator</strong>
+              <span class="tool-description">Explore hypothetical repayment scenarios.</span>
+              <span class="tool-open"
+                >Open tool <span class="detail-arrow" aria-hidden="true">↗</span></span
+              >
+            </a>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

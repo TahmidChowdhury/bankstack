@@ -10,12 +10,12 @@
   h1 {
     font-size: 2rem;
     font-weight: 700;
-    color: #1a1a2e;
+    color: var(--text-primary);
     margin: 0;
   }
 
   .subtitle {
-    color: #6c757d;
+    color: var(--text-secondary);
     margin-top: 4px;
   }
 }
@@ -26,7 +26,7 @@
   h2 {
     font-size: 1.25rem;
     font-weight: 600;
-    color: #1a1a2e;
+    color: var(--text-primary);
     margin-bottom: 16px;
   }
 }
@@ -38,14 +38,14 @@
 }
 
 .account-card {
-  background: #fff;
+  background: var(--bg-surface);
   border-radius: 12px;
   padding: 20px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-  border-left: 4px solid #28a745;
+  box-shadow: var(--shadow);
+  border-left: 4px solid var(--success);
 
   &.credit {
-    border-left-color: #dc3545;
+    border-left-color: var(--danger);
   }
 
   .account-header {
@@ -62,20 +62,20 @@
 
     .institution {
       font-size: 0.875rem;
-      color: #6c757d;
+      color: var(--text-secondary);
     }
   }
 
   h3 {
     font-size: 1.1rem;
     font-weight: 600;
-    color: #1a1a2e;
+    color: var(--text-primary);
     margin: 0 0 16px;
   }
 
   .subtype {
     font-size: 0.75rem;
-    color: #6c757d;
+    color: var(--text-secondary);
     text-transform: capitalize;
     margin-top: 8px;
   }
@@ -91,18 +91,18 @@
   letter-spacing: 0.05em;
 
   &.depository {
-    background: #d4edda;
-    color: #155724;
+    background: var(--success-soft);
+    color: var(--success);
   }
 
   &.credit {
-    background: #f8d7da;
-    color: #721c24;
+    background: var(--danger-soft);
+    color: var(--danger);
   }
 
   &.investment {
-    background: #cce5ff;
-    color: #004085;
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
 }
 
@@ -120,37 +120,37 @@
   &.balance-insight {
     padding-top: 6px;
     margin-top: 2px;
-    border-top: 1px dashed #e4e7ec;
+    border-top: 1px dashed var(--border);
   }
 
   .label {
     font-size: 0.875rem;
-    color: #6c757d;
+    color: var(--text-secondary);
   }
 
   .value {
     font-weight: 600;
-    color: #1a1a2e;
+    color: var(--text-primary);
 
     &.negative {
-      color: #dc3545;
+      color: var(--danger);
     }
 
     &.apr {
-      color: #fd7e14;
+      color: var(--warning);
     }
 
     &.utilization {
       &.low {
-        color: #0f9d58;
+        color: var(--success);
       }
 
       &.medium {
-        color: #b54708;
+        color: var(--warning);
       }
 
       &.high {
-        color: #b42318;
+        color: var(--danger);
       }
     }
   }
@@ -159,9 +159,9 @@
 .empty-state {
   text-align: center;
   padding: 60px 20px;
-  background: #fff;
+  background: var(--bg-surface);
   border-radius: 12px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow);
 
   .empty-icon {
     font-size: 3rem;
@@ -171,12 +171,12 @@
   h2 {
     font-size: 1.5rem;
     font-weight: 600;
-    color: #1a1a2e;
+    color: var(--text-primary);
     margin-bottom: 8px;
   }
 
   p {
-    color: #6c757d;
+    color: var(--text-secondary);
   }
 }
 
@@ -186,33 +186,35 @@
   margin-bottom: 16px;
 
   &.alert-error {
-    background: #f8d7da;
-    color: #721c24;
-    border: 1px solid #f5c6cb;
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
   }
 }
 
 .loading {
   text-align: center;
   padding: 40px;
-  color: #6c757d;
+  color: var(--text-secondary);
 }
 
 .edit-btn {
   padding: 3px 10px;
-  border: 1px solid #d0d5dd;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
-  color: #344054;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 
   &:hover {
-    background: #eff4ff;
-    border-color: #a4bcfd;
-    color: #1570ef;
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent-text);
   }
 }
 
@@ -231,24 +233,24 @@
   span {
     font-size: 0.78rem;
     font-weight: 600;
-    color: #475467;
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.03em;
   }
 
   input {
     padding: 7px 10px;
-    border: 1px solid #d0d5dd;
+    border: 1px solid var(--border-strong);
     border-radius: 7px;
     font-size: 0.9rem;
-    color: #0f1728;
-    background: #f9fafb;
+    color: var(--text-primary);
+    background: var(--bg-subtle);
     transition: border-color 0.15s;
 
     &:focus {
       outline: none;
-      border-color: #1570ef;
-      background: #fff;
+      border-color: var(--accent);
+      background: var(--bg-surface);
     }
   }
 }
@@ -256,23 +258,23 @@
 .read-only-field {
   .read-only-value {
     padding: 7px 10px;
-    border: 1px solid #d0d5dd;
+    border: 1px solid var(--border-strong);
     border-radius: 7px;
     font-size: 0.9rem;
-    color: #0f1728;
-    background: #f2f4f7;
+    color: var(--text-primary);
+    background: var(--bg-subtle);
     font-weight: 600;
   }
 
   small {
     font-size: 0.74rem;
-    color: #667085;
+    color: var(--text-secondary);
   }
 }
 
 .save-error {
   font-size: 0.8rem;
-  color: #b42318;
+  color: var(--danger);
   margin: 0;
 }
 
@@ -287,8 +289,8 @@
   padding: 8px 0;
   border: none;
   border-radius: 7px;
-  background: #1570ef;
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
@@ -299,22 +301,275 @@
   }
 
   &:not(:disabled):hover {
-    background: #1056b3;
+    background: var(--accent-hover);
   }
 }
 
 .btn-cancel {
   flex: 1;
   padding: 8px 0;
-  border: 1px solid #d0d5dd;
+  border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: #fff;
-  color: #344054;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
 
   &:hover {
-    background: #f2f4f7;
+    background: var(--bg-subtle);
   }
+}
+
+.accounts-page {
+  padding: 32px;
+}
+.page-header {
+  margin-bottom: 20px;
+}
+.page-header h1 {
+  letter-spacing: -1px;
+}
+.account-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 20px 0 12px;
+}
+.account-toolbar label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.account-toolbar input {
+  color: var(--text-primary);
+  flex: 1;
+  min-width: 160px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+.account-toolbar span,
+.account-context {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.account-context {
+  margin-bottom: 28px;
+}
+.account-group {
+  margin-bottom: 28px;
+}
+.account-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.account-card,
+.account-card.credit {
+  border: 1px solid var(--border);
+  box-shadow: none;
+  padding: 20px;
+}
+.account-card h3 {
+  font-size: 16px;
+  margin-bottom: 16px;
+}
+.account-card .account-header {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.account-card .balances .balance-row:first-child .value {
+  font-size: 24px;
+  letter-spacing: -0.7px;
+  font-variant-numeric: tabular-nums;
+}
+.account-details {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.account-details summary {
+  color: var(--accent-text);
+  font-size: 13px;
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+.account-details .balance-row .value {
+  font-size: 14px !important;
+  letter-spacing: normal !important;
+}
+.accounts-section {
+  margin-top: 28px;
+}
+.accounts-section .account-card {
+  margin-bottom: 12px;
+}
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.alert-error {
+  padding: 16px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+@media (max-width: 1000px) {
+  .account-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .accounts-page {
+    padding: 20px 16px;
+  }
+  .account-toolbar span {
+    width: 100%;
+  }
+}
+
+.freshness {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  margin: 0.5rem 0 1rem;
+}
+.field-highlight {
+  background: var(--accent-soft);
+  outline: 2px solid var(--focus-ring);
+  border-radius: 6px;
+  padding: 0.4rem;
+}
+
+.section-note {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  max-width: 68ch;
+  margin: -4px 0 16px;
+}
+
+.credit-usage {
+  margin-top: 10px;
+
+  strong {
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.utilization-meter {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  margin: 8px 0 6px;
+
+  span {
+    display: block;
+    max-width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+  }
+}
+
+.limit-note,
+.unknown-usage {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.unknown-usage {
+  margin: 8px 0 0;
+}
+
+.debt-essentials {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+
+  dt {
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    margin-bottom: 5px;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .unknown {
+    color: var(--warning);
+    font-size: 0.84rem;
+    font-weight: 500;
+  }
+}
+
+.missing-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0 4px;
+  font-size: 0.8rem;
+
+  strong,
+  span {
+    display: block;
+  }
+
+  strong {
+    color: var(--warning);
+    margin-bottom: 4px;
+  }
+
+  span {
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .edit-btn {
+    min-height: 34px;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+}
+
+.payment-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  color: var(--accent-text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin-top: 4px;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.account-card h3,
+.account-card .institution {
+  overflow-wrap: anywhere;
 }

@@ -5,14 +5,14 @@
 }
 
 .summary-card {
-  background: #ffffff;
+  background: var(--bg-surface);
   border-radius: 12px;
   padding: 16px;
-  box-shadow: 0 8px 24px rgba(20, 28, 44, 0.06);
+  box-shadow: var(--shadow);
 
   .label {
     margin: 0 0 8px;
-    color: #677085;
+    color: var(--text-muted);
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -22,22 +22,22 @@
     margin: 0;
     font-size: 1.5rem;
     font-weight: 700;
-    color: #0f1728;
+    color: var(--text-primary);
 
     &.negative,
     &.debt {
-      color: #b42318;
+      color: var(--danger);
     }
 
     &.income {
-      color: #067647;
+      color: var(--success);
     }
   }
 
   .subtext {
     margin: 6px 0 0;
     font-size: 0.85rem;
-    color: #677085;
+    color: var(--text-muted);
   }
 }
 

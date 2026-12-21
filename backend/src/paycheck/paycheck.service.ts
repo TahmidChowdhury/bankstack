@@ -1,3 +1,4 @@
+import { forecastAccounts } from '../financial-records/financial-records.repository';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -34,16 +35,12 @@ export class PaycheckService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getPlanner(): Promise<PlannerResponse> {
-    const [incomeSources, recurringExpenses, creditAccounts] = await Promise.all([
-      this.prisma.incomeSource.findMany(),
-      this.prisma.recurringExpense.findMany(),
-      this.prisma.account.findMany({
-        where: {
-          type: 'credit',
-          currentBalance: { gt: 0 },
-        },
-      }),
-    ]);
+    const [incomeSources, recurringExpenses, creditAccounts] =
+      await Promise.all([
+        this.prisma.incomeSource.findMany(),
+        this.prisma.recurringExpense.findMany(),
+        forecastAccounts(this.prisma, 'debt'),
+      ]);
 
     const today = this.startOfDay(new Date());
     const nextPaycheck = this.nextPaycheck(incomeSources, today);
@@ -58,7 +55,10 @@ export class PaycheckService {
       today,
       nextPaycheck?.date ?? this.addDays(today, 30),
     );
-    const creditCardMinimums = minimumPaymentCards.reduce((sum, card) => sum + card.amount, 0);
+    const creditCardMinimums = minimumPaymentCards.reduce(
+      (sum, card) => sum + card.amount,
+      0,
+    );
     const totalRequired = recurringBills + creditCardMinimums;
 
     const paycheckAmount = nextPaycheck?.amount ?? 0;
@@ -77,15 +77,16 @@ export class PaycheckService {
 
     const livingExpenses = Math.max(paycheckAmount * livingPercent, 0);
     const discretionary = paycheckAmount - totalRequired - livingExpenses;
-    const remainingBuffer = discretionary > 0 ? discretionary * discretionaryBufferPercent : 0;
+    const remainingBuffer =
+      discretionary > 0 ? discretionary * discretionaryBufferPercent : 0;
     const extraDebtPayment = Math.max(discretionary - remainingBuffer, 0);
 
-    const sortedByApr = [...creditAccounts].sort((a, b) => (b.apr ?? 0) - (a.apr ?? 0));
+    const sortedByApr = [...creditAccounts].sort((a, b) => b.apr - a.apr);
     const recommendedCard = sortedByApr[0]
       ? {
           accountId: sortedByApr[0].id,
           accountName: sortedByApr[0].name,
-          apr: sortedByApr[0].apr ?? 0,
+          apr: sortedByApr[0].apr,
           currentBalance: sortedByApr[0].currentBalance,
         }
       : null;
@@ -121,7 +122,10 @@ export class PaycheckService {
       for (const day of days) {
         const date = this.nextDateForDay(today, day);
         const key = date.toISOString().slice(0, 10);
-        payoutsByDate.set(key, (payoutsByDate.get(key) ?? 0) + source.perPaycheckAmount);
+        payoutsByDate.set(
+          key,
+          (payoutsByDate.get(key) ?? 0) + source.perPaycheckAmount,
+        );
       }
     }
 
@@ -142,7 +146,11 @@ export class PaycheckService {
   ): number {
     let total = 0;
     for (const expense of expenses) {
-      const dueDates = this.datesForDayOfMonthInRange(start, end, expense.dayOfMonth);
+      const dueDates = this.datesForDayOfMonthInRange(
+        start,
+        end,
+        expense.dayOfMonth,
+      );
       total += dueDates.length * expense.amount;
     }
     return total;
@@ -174,7 +182,11 @@ export class PaycheckService {
       .sort((a, b) => a.dueDayOfMonth - b.dueDayOfMonth);
   }
 
-  private datesForDayOfMonthInRange(start: Date, end: Date, dayOfMonth: number): Date[] {
+  private datesForDayOfMonthInRange(
+    start: Date,
+    end: Date,
+    dayOfMonth: number,
+  ): Date[] {
     const result: Date[] = [];
     const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
     const monthEnd = new Date(end.getFullYear(), end.getMonth(), 1);
@@ -203,8 +215,16 @@ export class PaycheckService {
       return currentMonthDate;
     }
 
-    const nextMonth = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 1);
-    return this.clampedDate(nextMonth.getFullYear(), nextMonth.getMonth(), dayOfMonth);
+    const nextMonth = new Date(
+      baseDate.getFullYear(),
+      baseDate.getMonth() + 1,
+      1,
+    );
+    return this.clampedDate(
+      nextMonth.getFullYear(),
+      nextMonth.getMonth(),
+      dayOfMonth,
+    );
   }
 
   private clampedDate(year: number, month: number, requestedDay: number): Date {

@@ -2,21 +2,41 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
+export type LoanGroupHistory = {
+  servicerGroupId: string;
+  loanType: string;
+  observations: {
+    effectiveAt: string;
+    source: string;
+    fields: string[];
+    balance: string | null;
+    apr: string | null;
+    minimumPayment: string | null;
+    dueDate: string | null;
+  }[];
+};
+
 export interface Account {
   id: string;
-  plaidAccountId: string;
+  plaidAccountId: string | null;
   name: string;
   type: string;
   subtype: string | null;
   institution: string;
-  currentBalance: number;
+  currentBalance: number | null;
   availableBalance: number | null;
   creditLimit: number | null;
   minimumPayment: number | null;
   dueDayOfMonth: number | null;
+  dueDate?: string | null;
   apr: number | null;
   createdAt: string;
   updatedAt: string;
+  lastSyncedAt?: string | null;
+  fieldSources?: Record<
+    string,
+    { effectiveAt: string; recordedAt: string; source: string; verification: string }
+  >;
 }
 
 export interface Transaction {
@@ -51,9 +71,9 @@ export interface SyncResult {
 }
 
 export interface DebtSummary {
-  totalDebt: number;
-  totalCash: number;
-  netWorth: number;
+  totalDebt: number | null;
+  totalCash: number | null;
+  netWorth: number | null;
 }
 
 export interface BalanceSnapshot {
@@ -69,14 +89,14 @@ export interface AvalancheItem {
   name: string;
   balance: number;
   apr: number;
-  monthsToPayoff: number;
+  monthsToPayoff: number | null;
   interestPaid: number;
 }
 
 export interface PayoffStrategy {
   totalDebt: number;
-  totalCash: number;
-  netWorth: number;
+  totalCash: number | null;
+  netWorth: number | null;
   highestAprDebt: {
     accountId: string;
     name: string;
@@ -85,7 +105,7 @@ export interface PayoffStrategy {
   } | null;
   avalancheOrder: AvalancheItem[];
   payoffDate: string | null;
-  totalInterestSaved: number;
+  totalInterestSaved: number | null;
   monthlyPayment: number;
 }
 
@@ -120,6 +140,11 @@ export interface IncomeSource {
   payDays: number[];
   createdAt: string;
   updatedAt: string;
+  lastSyncedAt?: string | null;
+  fieldSources?: Record<
+    string,
+    { effectiveAt: string; recordedAt: string; source: string; verification: string }
+  >;
 }
 
 export interface IncomeSummary {
@@ -276,6 +301,12 @@ export class ApiService {
     return this.http.get<Account[]>(`${this.baseUrl}/accounts`);
   }
 
+  getAccountHistory(id: string): Observable<{ loanGroups: LoanGroupHistory[] }> {
+    return this.http.get<{ loanGroups: LoanGroupHistory[] }>(
+      `${this.baseUrl}/financial-records/accounts/${encodeURIComponent(id)}/history`,
+    );
+  }
+
   getTransactions(accountId?: string): Observable<Transaction[]> {
     const url = accountId
       ? `${this.baseUrl}/transactions?accountId=${accountId}`
@@ -365,7 +396,7 @@ export class ApiService {
     id: string,
     data: {
       name?: string;
-      currentBalance?: number;
+      currentBalance?: number | null;
       availableBalance?: number | null;
       creditLimit?: number | null;
       apr?: number | null;

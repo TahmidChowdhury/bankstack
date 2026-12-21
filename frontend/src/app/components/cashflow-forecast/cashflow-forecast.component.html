@@ -7,16 +7,20 @@
   <div class="top-metrics">
     <article>
       <p class="label">Next Paycheck</p>
-      <p class="value">{{ (forecast.nextPaycheck?.amount || 0) | currency }}</p>
+      <p class="value">{{ forecast.nextPaycheck?.amount || 0 | currency }}</p>
       <p class="subtext">
-        {{ forecast.nextPaycheck?.date ? (forecast.nextPaycheck?.date | date: 'MMMM d') : 'Not scheduled' }}
+        {{
+          forecast.nextPaycheck?.date
+            ? (forecast.nextPaycheck?.date | date: 'MMMM d')
+            : 'Not scheduled'
+        }}
       </p>
     </article>
 
     <article>
       <p class="label">Net Cash Remaining After Bills</p>
       <p class="value" [class.negative]="forecast.netCashflow < 0">
-        {{ (forecast.startingCash + forecast.netCashflow) | currency }}
+        {{ forecast.startingCash + forecast.netCashflow | currency }}
       </p>
       <p class="subtext">Starting cash {{ forecast.startingCash | currency }}</p>
     </article>
@@ -25,7 +29,7 @@
   <div class="bills">
     <h4>Upcoming Bills</h4>
     <ul *ngIf="forecast.upcomingBills.length; else noBills">
-      <li *ngFor="let bill of forecast.upcomingBills | slice:0:6">
+      <li *ngFor="let bill of forecast.upcomingBills | slice: 0 : 6">
         <span>{{ bill.name }}</span>
         <span>{{ bill.amount | currency }} · {{ bill.dueDate | date: 'MMM d' }}</span>
       </li>
@@ -36,6 +40,12 @@
   </div>
 
   <div class="chart-wrap" *ngIf="forecast.projectedBalance.length">
-    <canvas baseChart [type]="'line'" [data]="lineData" [options]="lineOptions"></canvas>
+    <canvas
+      baseChart
+      [plugins]="chartPlugins"
+      [type]="'line'"
+      [data]="lineData"
+      [options]="lineOptions"
+    ></canvas>
   </div>
 </section>

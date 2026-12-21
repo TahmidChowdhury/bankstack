@@ -129,3 +129,19 @@ Transaction-page visibility is a UX decision, not a data-model decision.
 
 Keep implementation bias toward subtraction, not new controls.
 Prefer changing labels and placement over building new components.
+
+## Dashboard readability pass
+
+Dashboard now opens with a monthly overview: four planning totals, compact payment checks, and a list/calendar switch. List is the default; the calendar remains available. Plan details contains expandable record categories and draft edits. History & tools contains prior versions, original-record comparisons, and advanced routes. Mortgage statement details and household allocations open on demand. The navigation becomes a horizontal bar on narrow screens. Accounts adds name/bank search and expandable credit/payment details.
+
+The layout draws on Monarch's recurring list/calendar views, YNAB's priority-focused Spotlight, and Copilot's clear summaries. Financial calculations, nullable unknowns, source evidence, draft review and explicit confirmation are preserved. This is a presentation change; it does not activate a handoff or the financial-records rollout.
+
+October 22 follow-up: the payment list now groups items by day, gives amounts a consistent right edge, and separates payment method from occurrence status. Cash flow & debt leads with protected cash capacity, a short next-step checklist when blocked, and the calculated avalanche allocation when inputs permit it. Forecast settings and secondary tools are collapsed. Simulations and zero capacity have explicit labels. The updated shell uses consistent vector icons and clearer typography. All review actions retain the existing financial approval boundaries.
+
+### Contextual editors and freshness
+
+Editors show the essentials for the record type first. Advanced options, source verification, effective dates, and mortgage or loan-group history remain collapsible. Household **Save draft** refreshes the selected month and its attention items; the separate review and explicit confirmation still create the saved immutable version. Cancel leaves the previous facts intact.
+
+Needs attention uses stable record IDs and field names. Unlinked records open the household editor with the missing field focused; explicitly linked accounts open Accounts. Accounts has a four-field debt editor, including loans, and submits only changed facts. Account editing and loan-group history retain the financial-record rollout gate; these UI changes do not enable the rollout or apply migrations.
+
+A source balance date, bank sync timestamp, and manual edit timestamp are distinct. Older versions without new optional evidence dates remain valid. Editing a balance clears its previous source date unless the user explicitly supplies a new balance date; editing another field preserves the balance evidence. Legacy and provider-retrieved balances without a verified source date display **Balance date unknown**, even after a recent sync. Unlinked household snapshots remain independent of Accounts.

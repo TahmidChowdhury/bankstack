@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, Input, OnChanges } from '@angular/core';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartData, ChartOptions } from 'chart.js';
+import { chartThemePlugin } from '../chart-theme.plugin';
 import { CashflowForecast } from '../../services/api.service';
 
 @Component({
@@ -12,6 +13,8 @@ import { CashflowForecast } from '../../services/api.service';
   styleUrl: './cashflow-forecast.component.scss',
 })
 export class CashflowForecastComponent implements OnChanges {
+  readonly chartPlugins = [chartThemePlugin];
+
   @Input({ required: true }) forecast: CashflowForecast = {
     incomeNext30Days: 0,
     expensesNext30Days: 0,
@@ -58,7 +61,11 @@ export class CashflowForecastComponent implements OnChanges {
         beginAtZero: false,
         ticks: {
           callback: (value) =>
-            new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(value) ?? 0),
+            new Intl.NumberFormat('en-US', {
+              style: 'currency',
+              currency: 'USD',
+              maximumFractionDigits: 0,
+            }).format(Number(value) ?? 0),
         },
       },
     },

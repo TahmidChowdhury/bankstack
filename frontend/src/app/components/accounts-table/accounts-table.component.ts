@@ -17,7 +17,7 @@ export class AccountsTableComponent {
       return null;
     }
 
-    if (account.availableBalance == null) {
+    if (account.availableBalance == null || account.currentBalance == null) {
       return null;
     }
 
@@ -26,7 +26,7 @@ export class AccountsTableComponent {
 
   utilization(account: Account): number | null {
     const limit = this.creditLimit(account);
-    if (!limit || limit <= 0) {
+    if (!limit || limit <= 0 || account.currentBalance === null) {
       return null;
     }
 

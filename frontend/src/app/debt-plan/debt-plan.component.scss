@@ -9,12 +9,12 @@
 
   h1 {
     margin: 0;
-    color: #101828;
+    color: var(--text-primary);
   }
 
   p {
     margin: 6px 0 0;
-    color: #667085;
+    color: var(--text-muted);
   }
 }
 
@@ -23,13 +23,13 @@
   gap: 6px;
   padding: 4px;
   border-radius: 10px;
-  background: #e4eefa;
+  background: var(--bg-subtle);
   margin-bottom: 16px;
 
   button {
     border: none;
     background: transparent;
-    color: #1f2937;
+    color: var(--text-primary);
     font-weight: 600;
     border-radius: 8px;
     padding: 8px 14px;
@@ -37,8 +37,8 @@
   }
 
   button.active {
-    background: #fff;
-    box-shadow: 0 4px 10px rgba(16, 24, 40, 0.08);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow);
   }
 }
 
@@ -49,10 +49,10 @@
   margin-bottom: 12px;
 
   article {
-    background: #fff;
+    background: var(--bg-surface);
     border-radius: 12px;
     padding: 14px;
-    box-shadow: 0 8px 24px rgba(20, 28, 44, 0.06);
+    box-shadow: var(--shadow);
   }
 }
 
@@ -61,22 +61,22 @@
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #667085;
+  color: var(--text-muted);
 }
 
 .value {
   margin: 8px 0 0;
   font-size: 1.2rem;
   font-weight: 700;
-  color: #101828;
+  color: var(--text-primary);
 }
 
 .value.debt {
-  color: #b42318;
+  color: var(--danger);
 }
 
 .value.income {
-  color: #067647;
+  color: var(--success);
 }
 
 .apply-row {
@@ -89,8 +89,8 @@
 .apply-btn {
   border: none;
   border-radius: 8px;
-  background: #1570ef;
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
   padding: 8px 12px;
   cursor: pointer;
@@ -102,9 +102,9 @@
 }
 
 .plan-table-wrap {
-  background: #fff;
+  background: var(--bg-surface);
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(20, 28, 44, 0.06);
+  box-shadow: var(--shadow);
   overflow-x: auto;
 }
 
@@ -116,13 +116,13 @@
   th,
   td {
     padding: 10px 12px;
-    border-bottom: 1px solid #eaecf0;
+    border-bottom: 1px solid var(--border);
     text-align: left;
   }
 
   th {
-    background: #f9fafb;
-    color: #475467;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -133,11 +133,11 @@
 .loading,
 .error {
   margin: 0;
-  color: #667085;
+  color: var(--text-muted);
 }
 
 .error {
-  color: #b42318;
+  color: var(--danger);
   margin-bottom: 12px;
 }
 

@@ -1,4 +1,23 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  requireRecordsEnabled,
+  recordsEnabled,
+} from '../financial-records/financial-records.availability';
+import { randomUUID } from 'node:crypto';
+import { BadRequestException } from '@nestjs/common';
+import {
+  financialAccounts,
+  appendObservation,
+} from '../financial-records/financial-records.repository';
+import {
+  decimal,
+  observationFields,
+} from '../financial-records/financial-records.rules';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -65,6 +84,7 @@ export class PlaidService {
     publicToken: string,
     institutionName: string,
   ): Promise<void> {
+    requireRecordsEnabled();
     let accessToken: string;
     let itemId: string;
 
@@ -97,28 +117,26 @@ export class PlaidService {
 
     // Upsert accounts and link to this PlaidItem
     try {
-      const accountsResponse = await this.plaidClient.accountsGet({ access_token: accessToken });
+      const accountsResponse = await this.plaidClient.accountsGet({
+        access_token: accessToken,
+      });
       for (const account of accountsResponse.data.accounts) {
-        await this.prisma.account.upsert({
+        const saved = await this.prisma.account.upsert({
           where: { plaidAccountId: account.account_id },
-          update: {
-            currentBalance: account.balances.current ?? 0,
-            availableBalance: account.balances.available ?? null,
-            creditLimit: account.balances.limit ?? null,
-            plaidItemId: plaidItem.id,
-          },
+          update: { plaidItemId: plaidItem.id },
           create: {
             plaidAccountId: account.account_id,
             name: account.name,
             type: account.type,
             subtype: account.subtype ?? null,
             institution: institutionName,
-            currentBalance: account.balances.current ?? 0,
+            currentBalance: account.balances.current ?? null,
             availableBalance: account.balances.available ?? null,
             creditLimit: account.balances.limit ?? null,
             plaidItemId: plaidItem.id,
           },
         });
+        await this.captureProviderBalance(saved.id, account.balances);
       }
     } catch (error) {
       this.logPlaidError('accountsGet (post-exchange)', error);
@@ -129,7 +147,9 @@ export class PlaidService {
     try {
       await this.syncItem(plaidItem.id, accessToken, null);
     } catch (error) {
-      this.logger.warn(`Initial sync failed for item ${itemId}: ${String(error)}`);
+      this.logger.warn(
+        `Initial sync failed for item ${itemId}: ${String(error)}`,
+      );
     }
 
     this.logger.log(`Linked and synced item ${itemId} (${institutionName})`);
@@ -138,6 +158,7 @@ export class PlaidService {
   // ─── Sync all active items ─────────────────────────────────────────────────
 
   async syncAll(): Promise<SyncResult> {
+    requireRecordsEnabled();
     const result: SyncResult = {
       itemsProcessed: 0,
       transactionsAdded: 0,
@@ -158,26 +179,39 @@ export class PlaidService {
       try {
         accessToken = decrypt(item.accessToken);
       } catch {
-        result.errors.push(`${item.institution}: failed to decrypt access token`);
-        this.logger.error(`syncAll: failed to decrypt token for ${item.institution} (${item.plaidItemId})`);
+        result.errors.push(
+          `${item.institution}: failed to decrypt access token`,
+        );
+        this.logger.error(
+          `syncAll: failed to decrypt token for ${item.institution} (${item.plaidItemId})`,
+        );
         continue;
       }
 
       try {
-        const itemResult = await this.syncItem(item.id, accessToken, item.syncCursor);
+        const itemResult = await this.syncItem(
+          item.id,
+          accessToken,
+          item.syncCursor,
+        );
         result.itemsProcessed++;
         result.transactionsAdded += itemResult.added;
         result.transactionsModified += itemResult.modified;
         result.transactionsRemoved += itemResult.removed;
         result.accountsUpdated += itemResult.accountsUpdated;
+        result.errors.push(...itemResult.balanceErrors);
         this.logger.log(
           `syncItem ${item.plaidItemId} (${item.institution}): ` +
-          `+${itemResult.added} added, ${itemResult.modified} modified, ${itemResult.removed} removed, ` +
-          `${itemResult.accountsUpdated} balances updated`,
+            `+${itemResult.added} added, ${itemResult.modified} modified, ${itemResult.removed} removed, ` +
+            `${itemResult.accountsUpdated} balances updated`,
         );
       } catch (error) {
-        result.errors.push(`${item.institution}: ${this.plaidErrorMessage(error)}`);
-        this.logger.error(`syncItem failed for ${item.institution}: ${this.plaidErrorMessage(error)}`);
+        result.errors.push(
+          `${item.institution}: ${this.plaidErrorMessage(error)}`,
+        );
+        this.logger.error(
+          `syncItem failed for ${item.institution}: ${this.plaidErrorMessage(error)}`,
+        );
         if (this.isLoginRequired(error)) {
           await this.prisma.plaidItem.update({
             where: { id: item.id },
@@ -189,7 +223,7 @@ export class PlaidService {
 
     this.logger.log(
       `syncAll complete: ${result.itemsProcessed} items, ` +
-      `+${result.transactionsAdded} added, ${result.transactionsModified} modified, ${result.transactionsRemoved} removed`,
+        `+${result.transactionsAdded} added, ${result.transactionsModified} modified, ${result.transactionsRemoved} removed`,
     );
     return result;
   }
@@ -200,11 +234,18 @@ export class PlaidService {
     plaidItemDbId: string,
     accessToken: string,
     cursor: string | null,
-  ): Promise<{ added: number; modified: number; removed: number; accountsUpdated: number }> {
+  ): Promise<{
+    added: number;
+    modified: number;
+    removed: number;
+    accountsUpdated: number;
+    balanceErrors: string[];
+  }> {
     let added = 0;
     let modified = 0;
     let removed = 0;
     let accountsUpdated = 0;
+    const balanceErrors: string[] = [];
     let currentCursor = cursor ?? undefined;
     let hasMore = true;
 
@@ -232,8 +273,9 @@ export class PlaidService {
           .map((r) => r.transaction_id)
           .filter((id): id is string => !!id);
         if (removedIds.length > 0) {
-          const deleteResult = await this.prisma.transaction.deleteMany({
+          const deleteResult = await this.prisma.transaction.updateMany({
             where: { plaidTransactionId: { in: removedIds } },
+            data: { providerRemovedAt: new Date() },
           });
           removed += deleteResult.count;
         }
@@ -243,31 +285,37 @@ export class PlaidService {
       hasMore = data.has_more;
     }
 
-    // Refresh account balances during sync (authoritative source)
+    // Cached balances are provider evidence, not proof of funds observed now.
     try {
-      const accountsResp = await this.plaidClient.accountsGet({ access_token: accessToken });
+      const accountsResp = await this.plaidClient.accountsGet({
+        access_token: accessToken,
+      });
       for (const account of accountsResp.data.accounts) {
-        const updated = await this.prisma.account.updateMany({
+        const saved = await this.prisma.account.findUnique({
           where: { plaidAccountId: account.account_id },
-          data: {
-            currentBalance: account.balances.current ?? 0,
-            availableBalance: account.balances.available ?? null,
-            creditLimit: account.balances.limit ?? null,
-          },
         });
-        accountsUpdated += updated.count;
+        if (saved) {
+          await this.captureProviderBalance(saved.id, account.balances);
+          accountsUpdated++;
+        }
       }
     } catch (error) {
       this.logPlaidError('accountsGet (balance refresh during sync)', error);
-      // Non-fatal
+      balanceErrors.push(
+        'Transaction sync completed, but account balance refresh failed; available funds were not refreshed.',
+      );
     }
 
     await this.prisma.plaidItem.update({
       where: { id: plaidItemDbId },
-      data: { syncCursor: currentCursor, lastSyncedAt: new Date(), status: 'ACTIVE' },
+      data: {
+        syncCursor: currentCursor,
+        lastSyncedAt: new Date(),
+        status: 'ACTIVE',
+      },
     });
 
-    return { added, modified, removed, accountsUpdated };
+    return { added, modified, removed, accountsUpdated, balanceErrors };
   }
 
   // ─── Upsert a Plaid transaction into local DB ──────────────────────────────
@@ -279,10 +327,10 @@ export class PlaidService {
     });
 
     if (!accountRow) {
-      this.logger.warn(
-        `Skipping transaction ${tx.transaction_id}: account ${tx.account_id} not found locally`,
+      // Do not advance the cursor past data that could not be persisted.
+      throw new BadRequestException(
+        'A synced transaction has no local account mapping; cursor was not advanced. Review the linked account coverage.',
       );
-      return;
     }
 
     const category =
@@ -293,6 +341,7 @@ export class PlaidService {
     await this.prisma.transaction.upsert({
       where: { plaidTransactionId: tx.transaction_id },
       update: {
+        providerRemovedAt: null,
         amount: tx.amount,
         date: new Date(tx.date),
         merchantName: tx.merchant_name ?? tx.name ?? null,
@@ -315,15 +364,21 @@ export class PlaidService {
 
   // ─── Sandbox-only: create custom transactions for testing sync ─────────────
 
-  async sandboxCreateTransactions(
-    plaidItemId: string,
-  ): Promise<{ ok: boolean; plaidItemId: string; transactionsCreated: number }> {
+  async sandboxCreateTransactions(plaidItemId: string): Promise<{
+    ok: boolean;
+    plaidItemId: string;
+    transactionsCreated: number;
+  }> {
     const env = this.configService.get<string>('PLAID_ENV', 'sandbox');
     if (env !== 'sandbox') {
-      throw new ForbiddenException('Sandbox transaction creation is only available in sandbox environment');
+      throw new ForbiddenException(
+        'Sandbox transaction creation is only available in sandbox environment',
+      );
     }
 
-    const item = await this.prisma.plaidItem.findUnique({ where: { plaidItemId } });
+    const item = await this.prisma.plaidItem.findUnique({
+      where: { plaidItemId },
+    });
     if (!item) {
       throw new NotFoundException(`PlaidItem not found: ${plaidItemId}`);
     }
@@ -332,8 +387,18 @@ export class PlaidService {
     const today = new Date().toISOString().split('T')[0];
 
     const transactions: CustomSandboxTransaction[] = [
-      { date_transacted: today, date_posted: today, amount: 4.50,  description: 'Sandbox Coffee' },
-      { date_transacted: today, date_posted: today, amount: 52.30, description: 'Sandbox Gas' },
+      {
+        date_transacted: today,
+        date_posted: today,
+        amount: 4.5,
+        description: 'Sandbox Coffee',
+      },
+      {
+        date_transacted: today,
+        date_posted: today,
+        amount: 52.3,
+        description: 'Sandbox Gas',
+      },
     ];
 
     try {
@@ -361,10 +426,14 @@ export class PlaidService {
 
   // ─── Sandbox-only: force transaction refresh for testing sync ────────────
 
-  async sandboxRefresh(plaidItemId: string): Promise<{ ok: boolean; plaidItemId: string }> {
+  async sandboxRefresh(
+    plaidItemId: string,
+  ): Promise<{ ok: boolean; plaidItemId: string }> {
     const env = this.configService.get<string>('PLAID_ENV', 'sandbox');
     if (env !== 'sandbox') {
-      throw new ForbiddenException('Sandbox refresh is only available in sandbox environment');
+      throw new ForbiddenException(
+        'Sandbox refresh is only available in sandbox environment',
+      );
     }
 
     const item = await this.prisma.plaidItem.findUnique({
@@ -378,21 +447,20 @@ export class PlaidService {
     // Signal Plaid to generate new sandbox transaction activity
     await this.plaidClient.transactionsRefresh({ access_token: accessToken });
 
-    this.logger.log(`sandboxRefresh: triggered for ${item.institution} (${plaidItemId})`);
+    this.logger.log(
+      `sandboxRefresh: triggered for ${item.institution} (${plaidItemId})`,
+    );
     return { ok: true, plaidItemId };
   }
 
   // ─── Items list for UI ─────────────────────────────────────────────────────
 
   async deleteItem(id: string) {
-    const accounts = await this.prisma.account.findMany({
-      where: { plaidItemId: id },
-      select: { id: true },
+    // Disconnect locally and discard credentials; all financial history stays linked.
+    await this.prisma.plaidItem.update({
+      where: { id },
+      data: { status: 'DISCONNECTED', accessToken: '' },
     });
-    const accountIds = accounts.map((a) => a.id);
-    await this.prisma.transaction.deleteMany({ where: { accountId: { in: accountIds } } });
-    await this.prisma.account.deleteMany({ where: { plaidItemId: id } });
-    await this.prisma.plaidItem.delete({ where: { id } });
   }
 
   async getItems() {
@@ -411,16 +479,31 @@ export class PlaidService {
   }
 
   async getAccounts() {
-    return this.prisma.account.findMany({
-      orderBy: { createdAt: 'desc' },
-    });
+    const accounts = await financialAccounts(this.prisma);
+    const ids = [
+      ...new Set(
+        accounts.map((a) => a.plaidItemId).filter((id): id is string => !!id),
+      ),
+    ];
+    const items = ids.length
+      ? await this.prisma.plaidItem.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, lastSyncedAt: true },
+        })
+      : [];
+    return accounts.map((account) => ({
+      ...account,
+      lastSyncedAt:
+        items.find((item) => item.id === account.plaidItemId)?.lastSyncedAt ??
+        null,
+    }));
   }
 
   async updateAccount(
     id: string,
     data: {
       name?: string;
-      currentBalance?: number;
+      currentBalance?: number | null;
       availableBalance?: number | null;
       creditLimit?: number | null;
       apr?: number | null;
@@ -428,38 +511,227 @@ export class PlaidService {
       dueDayOfMonth?: number | null;
     },
   ) {
+    requireRecordsEnabled();
     const existing = await this.prisma.account.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException(`Account "${id}" was not found.`);
     }
-    const updated = await this.prisma.account.update({ where: { id }, data });
+    const allowed = [
+      'name',
+      'currentBalance',
+      'availableBalance',
+      'creditLimit',
+      'apr',
+      'minimumPayment',
+      'dueDayOfMonth',
+    ];
+    if (Object.keys(data).some((k) => !allowed.includes(k)))
+      throw new BadRequestException('Unsupported account field.');
+    const facts: Record<string, string | number | null> = {};
+    for (const field of observationFields) {
+      const key = field === 'balance' ? 'currentBalance' : field;
+      if (!Object.hasOwn(data, key)) continue;
+      const value = (data as Record<string, unknown>)[key];
+      if (field === 'dueDayOfMonth') {
+        if (
+          value !== null &&
+          (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 31)
+        )
+          throw new BadRequestException('Invalid due day.');
+        facts[field] = value as number | null;
+      } else facts[field] = decimal(value, field === 'apr' ? 6 : 2);
+      if (
+        (field === 'apr' ||
+          field === 'minimumPayment' ||
+          field === 'creditLimit') &&
+        facts[field] !== null &&
+        (Number(facts[field]) < 0 ||
+          (field === 'apr' && Number(facts[field]) > 100))
+      )
+        throw new BadRequestException('Invalid debt terms.');
+    }
+    if (
+      data.name !== undefined &&
+      (typeof data.name !== 'string' || !data.name.trim())
+    )
+      throw new BadRequestException('Invalid name.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(74109262)`;
+      const prior = await tx.accountObservation.count({
+        where: { accountId: id },
+      });
+      if (!prior)
+        await appendObservation(tx, {
+          accountId: id,
+          effectiveAt: existing.updatedAt,
+          source: 'legacy account before edit; balance date unverified',
+          verification: 'legacy',
+          fields: [
+            'balance',
+            'availableBalance',
+            'creditLimit',
+            'apr',
+            'minimumPayment',
+            'dueDayOfMonth',
+          ],
+          balance: existing.currentBalance,
+          availableBalance: existing.availableBalance,
+          creditLimit: existing.creditLimit,
+          apr: existing.apr,
+          minimumPayment: existing.minimumPayment,
+          dueDayOfMonth: existing.dueDayOfMonth,
+          idempotencyKey: `legacy:${id}`,
+        });
+      if (Object.keys(facts).length)
+        await appendObservation(tx, {
+          accountId: id,
+          effectiveAt: new Date(),
+          source: 'manual account edit',
+          verification: 'user_reported',
+          fields: Object.keys(facts),
+          ...facts,
+          idempotencyKey: randomUUID(),
+        });
+      // The old fields remain a compatibility cache. Authoritative reads use observations.
+      const cache = Object.fromEntries(
+        Object.entries(data).map(([k, v]) => [
+          k,
+          typeof v === 'string' && k !== 'name' ? Number(v) : v,
+        ]),
+      );
+      await tx.account.update({ where: { id }, data: cache });
+    });
     await this.snapshotService.takeSnapshotNow('account-update');
-    return updated;
+    return (await financialAccounts(this.prisma)).find((a) => a.id === id);
   }
 
   async getTransactions(accountId?: string) {
     return this.prisma.transaction.findMany({
       where: accountId ? { accountId } : undefined,
-      include: { account: true },
+      select: {
+        id: true,
+        plaidTransactionId: true,
+        accountId: true,
+        amount: true,
+        date: true,
+        merchantName: true,
+        category: true,
+        description: true,
+        pending: true,
+        createdAt: true,
+        ...(recordsEnabled() ? { providerRemovedAt: true } : {}),
+        account: {
+          select: {
+            id: true,
+            plaidAccountId: true,
+            plaidItemId: true,
+            name: true,
+            type: true,
+            subtype: true,
+            institution: true,
+            currentBalance: true,
+            availableBalance: true,
+            creditLimit: true,
+            minimumPayment: true,
+            dueDayOfMonth: true,
+            apr: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
       orderBy: { date: 'desc' },
       take: 100,
+    });
+  }
+
+  private async captureProviderBalance(
+    id: string,
+    balances: {
+      current: number | null;
+      available: number | null;
+      limit: number | null;
+      last_updated_datetime?: string | null;
+    },
+  ) {
+    const retrievedAt = new Date();
+    const timestamp = balances.last_updated_datetime;
+    const providerDate = timestamp ? new Date(timestamp) : null;
+    const dated =
+      providerDate &&
+      Number.isFinite(providerDate.getTime()) &&
+      providerDate <= retrievedAt;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(74109262)`;
+      const prior = await tx.account.findUniqueOrThrow({ where: { id } });
+      if (!(await tx.accountObservation.count({ where: { accountId: id } })))
+        await appendObservation(tx, {
+          accountId: id,
+          effectiveAt: prior.updatedAt,
+          source: 'legacy account; balance date unverified',
+          verification: 'legacy',
+          fields: [
+            'balance',
+            'availableBalance',
+            'creditLimit',
+            'apr',
+            'minimumPayment',
+            'dueDayOfMonth',
+          ],
+          balance: prior.currentBalance,
+          availableBalance: prior.availableBalance,
+          creditLimit: prior.creditLimit,
+          apr: prior.apr,
+          minimumPayment: prior.minimumPayment,
+          dueDayOfMonth: prior.dueDayOfMonth,
+          idempotencyKey: `legacy:${id}`,
+        });
+      await appendObservation(tx, {
+        accountId: id,
+        // Undated cache uses a storage timestamp only; verification prevents treating it as observation evidence.
+        effectiveAt: dated ? providerDate : retrievedAt,
+        source: dated
+          ? 'Plaid retrieval; provider balance update timestamp; lender statement date unavailable'
+          : 'Plaid cached balance; source observation date unknown',
+        verification: dated ? 'provider_reported' : 'provider_undated',
+        fields: ['balance', 'availableBalance', 'creditLimit'],
+        balance: decimal(balances.current),
+        availableBalance: decimal(balances.available),
+        creditLimit: decimal(balances.limit),
+        idempotencyKey: randomUUID(),
+      });
+      await tx.account.update({
+        where: { id },
+        data: {
+          currentBalance: balances.current,
+          availableBalance: balances.available,
+          creditLimit: balances.limit,
+        },
+      });
     });
   }
 
   // ─── Error helpers ─────────────────────────────────────────────────────────
 
   private isLoginRequired(error: unknown): boolean {
-    const data = (error as { response?: { data?: { error_code?: string } } }).response?.data;
+    const data = (error as { response?: { data?: { error_code?: string } } })
+      .response?.data;
     return data?.error_code === 'ITEM_LOGIN_REQUIRED';
   }
 
   private plaidErrorMessage(error: unknown): string {
-    const data = (error as { response?: { data?: { error_message?: string; error_code?: string } } }).response?.data;
+    const data = (
+      error as {
+        response?: { data?: { error_message?: string; error_code?: string } };
+      }
+    ).response?.data;
     return data?.error_message ?? data?.error_code ?? String(error);
   }
 
   private logPlaidError(context: string, error: unknown): void {
-    const response = (error as { response?: { status?: number; data?: unknown } }).response;
+    const response = (
+      error as { response?: { status?: number; data?: unknown } }
+    ).response;
     this.logger.error(
       `[${context}] Plaid request failed`,
       JSON.stringify({

@@ -29,7 +29,13 @@ type CalendarBill = {
   name: string;
   amount: number;
   dueDate: string;
-  kind: 'card_due' | 'recurring_expense' | 'payday' | 'planned_payment' | 'strategy_plan' | 'paid_summary';
+  kind:
+    | 'card_due'
+    | 'recurring_expense'
+    | 'payday'
+    | 'planned_payment'
+    | 'strategy_plan'
+    | 'paid_summary';
   isEstimated?: boolean;
   isHandled?: boolean;
   plannedPaymentId?: string;
@@ -349,14 +355,19 @@ export class DashboardComponent implements OnInit {
     const daysInMonth = new Date(year, month + 1, 0).getDate();
 
     return this.creditAccounts
-      .filter((account) => account.dueDayOfMonth != null)
+      .filter(
+        (account): account is Account & { currentBalance: number; minimumPayment: number } =>
+          account.dueDayOfMonth != null &&
+          account.currentBalance !== null &&
+          account.minimumPayment !== null,
+      )
       .map((account) => {
         const day = Math.min(Math.max(account.dueDayOfMonth ?? 1, 1), daysInMonth);
         const dueDate = this.formatLocalDate(new Date(year, month, day));
-        const hasSeededMinimum = (account.minimumPayment ?? 0) > 0;
+        const hasSeededMinimum = true;
         const minimumAmount = hasSeededMinimum
           ? Math.max(account.minimumPayment ?? 0, 0)
-          : Number(Math.max(account.currentBalance * 0.03, 0).toFixed(2));
+          : account.minimumPayment;
         const suggestedExtraAmount = this.getSuggestedExtraAmount(account.name, dueDate);
         const matchingPlannedPayments = this.plannedPayments.filter(
           (payment) =>
@@ -382,10 +393,10 @@ export class DashboardComponent implements OnInit {
           suggestedExtraAmount,
           plannedAmount: matchingPlannedPayments.reduce((sum, payment) => sum + payment.amount, 0),
           paidAmount: matchingPaidPayments.reduce((sum, payment) => sum + payment.amount, 0),
-          fundingAccountId: this.resolveFundingAccountId(
-            key,
-            [...matchingPlannedPayments, ...matchingPaidPayments],
-          ),
+          fundingAccountId: this.resolveFundingAccountId(key, [
+            ...matchingPlannedPayments,
+            ...matchingPaidPayments,
+          ]),
           plannedPaymentIds: matchingPlannedPayments.map((payment) => payment.id),
           paidPaymentIds: matchingPaidPayments.map((payment) => payment.id),
         };
@@ -447,7 +458,14 @@ export class DashboardComponent implements OnInit {
     const cells: CalendarCell[] = [];
 
     for (let i = 0; i < firstWeekday; i++) {
-      cells.push({ date: null, dayOfMonth: null, isToday: false, bills: [], sections: [], hasCritical: false });
+      cells.push({
+        date: null,
+        dayOfMonth: null,
+        isToday: false,
+        bills: [],
+        sections: [],
+        hasCritical: false,
+      });
     }
 
     for (let day = 1; day <= daysInMonth; day++) {
@@ -468,7 +486,14 @@ export class DashboardComponent implements OnInit {
     }
 
     while (cells.length % 7 !== 0) {
-      cells.push({ date: null, dayOfMonth: null, isToday: false, bills: [], sections: [], hasCritical: false });
+      cells.push({
+        date: null,
+        dayOfMonth: null,
+        isToday: false,
+        bills: [],
+        sections: [],
+        hasCritical: false,
+      });
     }
 
     return cells;
@@ -497,8 +522,12 @@ export class DashboardComponent implements OnInit {
 
   loadDebtPlan(): void {
     this.api.getDebtPlan(this.activeStrategy, 1).subscribe({
-      next: (data) => { this.debtPlanData = data; },
-      error: () => { this.debtPlanData = null; },
+      next: (data) => {
+        this.debtPlanData = data;
+      },
+      error: () => {
+        this.debtPlanData = null;
+      },
     });
   }
 
@@ -507,11 +536,12 @@ export class DashboardComponent implements OnInit {
       return this.paymentDraftAmounts[row.key];
     }
 
-    const suggestedTotal = row.paidAmount > 0
-      ? row.paidAmount
-      : row.plannedAmount > 0
-      ? row.plannedAmount
-      : row.minimumAmount + row.suggestedExtraAmount;
+    const suggestedTotal =
+      row.paidAmount > 0
+        ? row.paidAmount
+        : row.plannedAmount > 0
+          ? row.plannedAmount
+          : row.minimumAmount + row.suggestedExtraAmount;
 
     return suggestedTotal > 0 ? this.formatAmountInput(suggestedTotal) : '';
   }
@@ -546,7 +576,10 @@ export class DashboardComponent implements OnInit {
 
     const fundingAccountId = this.selectedFundingAccountId(row);
     const source = fundingAccountId ? this.serializeFundingSource(fundingAccountId) : undefined;
-    const operations: Array<ReturnType<typeof this.plannedPaymentsService.delete> | ReturnType<typeof this.plannedPaymentsService.create>> = [];
+    const operations: Array<
+      | ReturnType<typeof this.plannedPaymentsService.delete>
+      | ReturnType<typeof this.plannedPaymentsService.create>
+    > = [];
 
     for (const id of row.plannedPaymentIds) {
       operations.push(this.plannedPaymentsService.delete(id));
@@ -585,7 +618,10 @@ export class DashboardComponent implements OnInit {
 
     const fundingAccountId = this.selectedFundingAccountId(row);
     const source = fundingAccountId ? this.serializeFundingSource(fundingAccountId) : undefined;
-    const operations: Array<ReturnType<typeof this.plannedPaymentsService.delete> | ReturnType<typeof this.plannedPaymentsService.create>> = [];
+    const operations: Array<
+      | ReturnType<typeof this.plannedPaymentsService.delete>
+      | ReturnType<typeof this.plannedPaymentsService.create>
+    > = [];
 
     for (const id of row.plannedPaymentIds) {
       operations.push(this.plannedPaymentsService.delete(id));
@@ -749,9 +785,11 @@ export class DashboardComponent implements OnInit {
     const month = monthStart.getMonth();
     const currentMonthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
     const strategyMonth = this.debtPlanData.monthlyPlan.find((m) => m.month === currentMonthKey);
-    return (strategyMonth?.payments ?? []).find(
-      (p) => p.accountName === cardName && p.paymentDate === dueDate,
-    ) ?? null;
+    return (
+      (strategyMonth?.payments ?? []).find(
+        (p) => p.accountName === cardName && p.paymentDate === dueDate,
+      ) ?? null
+    );
   }
 
   markPaymentPaid(id: string | undefined): void {
@@ -879,10 +917,7 @@ export class DashboardComponent implements OnInit {
     }
   }
 
-  private async handlePlaidSuccess(
-    publicToken: string,
-    institutionName: string,
-  ): Promise<void> {
+  private async handlePlaidSuccess(publicToken: string, institutionName: string): Promise<void> {
     try {
       await firstValueFrom(this.api.exchangeToken(publicToken, institutionName));
       this.loadData();
@@ -901,12 +936,18 @@ export class DashboardComponent implements OnInit {
     const daysInMonth = new Date(year, month + 1, 0).getDate();
 
     const accountDueBills: CalendarBill[] = this.accounts
-      .filter((account) => account.type === 'credit' && account.dueDayOfMonth != null)
+      .filter(
+        (account): account is Account & { currentBalance: number; minimumPayment: number } =>
+          account.type === 'credit' &&
+          account.dueDayOfMonth != null &&
+          account.currentBalance !== null &&
+          account.minimumPayment !== null,
+      )
       .map((account) => {
         const day = Math.min(Math.max(account.dueDayOfMonth ?? 1, 1), daysInMonth);
         const dueDate = this.formatLocalDate(new Date(year, month, day));
-        const hasSeededMinimum = (account.minimumPayment ?? 0) > 0;
-        const fallbackMinimum = Math.max(account.currentBalance * 0.03, 0);
+        const hasSeededMinimum = true;
+
         const isHandled = this.plannedPayments.some(
           (payment) =>
             payment.status.toUpperCase() === 'PAID' &&
@@ -917,7 +958,7 @@ export class DashboardComponent implements OnInit {
           name: `${account.name} payment due`,
           amount: hasSeededMinimum
             ? Math.max(account.minimumPayment ?? 0, 0)
-            : Number(fallbackMinimum.toFixed(2)),
+            : account.minimumPayment,
           dueDate,
           kind: 'card_due' as const,
           isEstimated: !hasSeededMinimum,
@@ -949,17 +990,15 @@ export class DashboardComponent implements OnInit {
         };
       }),
     );
-    return [...accountDueBills, ...recurringBills, ...paydayItems].sort(
-      (a, b) => {
-        if (a.dueDate !== b.dueDate) {
-          return a.dueDate.localeCompare(b.dueDate);
-        }
-        if (a.kind !== b.kind) {
-          return a.kind.localeCompare(b.kind);
-        }
-        return a.name.localeCompare(b.name);
-      },
-    );
+    return [...accountDueBills, ...recurringBills, ...paydayItems].sort((a, b) => {
+      if (a.dueDate !== b.dueDate) {
+        return a.dueDate.localeCompare(b.dueDate);
+      }
+      if (a.kind !== b.kind) {
+        return a.kind.localeCompare(b.kind);
+      }
+      return a.name.localeCompare(b.name);
+    });
   }
 
   private currentMonthStart(): Date {
@@ -983,7 +1022,9 @@ export class DashboardComponent implements OnInit {
 
     const monthStart = this.currentMonthStart();
     const currentMonthKey = `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, '0')}`;
-    const strategyMonth = this.debtPlanData.monthlyPlan.find((month) => month.month === currentMonthKey);
+    const strategyMonth = this.debtPlanData.monthlyPlan.find(
+      (month) => month.month === currentMonthKey,
+    );
     const strategyPayment = (strategyMonth?.payments ?? []).find(
       (payment) => payment.accountName === accountName && payment.paymentDate === dueDate,
     );
@@ -1033,7 +1074,9 @@ export class DashboardComponent implements OnInit {
       return false;
     }
 
-    return Boolean(target.closest('button, input, select, option, textarea, label, a, .quick-add-form'));
+    return Boolean(
+      target.closest('button, input, select, option, textarea, label, a, .quick-add-form'),
+    );
   }
 
   private formatLocalDate(date: Date): string {
